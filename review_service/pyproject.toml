@@ -31,7 +31,7 @@ include = ["observa_review_service*"]
 
 [tool.setuptools.package-data]
 observa_review_service = ["migrations/*.py", "migrations/versions/*.py", "migrations/script.py.mako",
-                          "ui/templates/*.j2"]
+                          "ui/templates/*.j2", "ui/static/*.png"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

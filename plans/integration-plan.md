@@ -10,7 +10,7 @@
 
 **Tech Stack:** Python 3.12, FastAPI, SQLAlchemy, pydantic 2, LangGraph (F2), langchain/Groq (F3/F4), SQLite (F6/F7 and F5), Docker Compose ≥ 2.24.
 
-**Spec:** user request of 2026-11-29 (this conversation) + `D:\Observa-f6f7\handoff.md` §6 + `D:\Observa\docs\project-reference\OBSERVA_Implementation_Package\contracts\OBSERVA_SHARED_CONTRACTS_v1.md` + Phase 0–7 plan `C:\Users\dell\.claude\plans\pasted-content-id-93e0-task-a-fluttering-panda-of-59d13b76-0d3a-483e-8975-ab1d7c5595c0.md` (Task 7.2).
+**Spec:** user request of 2026-11-29 (this conversation) + `D:\Observa-f6f7\handoff.md` §6 + `D:\Observa\docs\project-reference\OBSERVA_Implementation_Package\contracts\OBSERVA_SHARED_CONTRACTS_v1.md` + Phase 0–7 plan 
 
 ## Context
 

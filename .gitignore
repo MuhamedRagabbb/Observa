@@ -60,3 +60,6 @@ review_service/data/
 /docs/F2-multi-signal-investigation.md
 /docs/F3-correlation.md
 /docs/README.md
+
+# Local design reference images (not part of the product)
+design_references/

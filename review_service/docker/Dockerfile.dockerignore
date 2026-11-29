@@ -14,6 +14,7 @@
 !review_service/observa_review_service/**/*.py
 !review_service/observa_review_service/migrations/script.py.mako
 !review_service/observa_review_service/ui/templates/*.j2
+!review_service/observa_review_service/ui/static/*.png
 !review_service/fixtures/**/*.json
 
 # Runtime configuration and local state are supplied by Compose, never baked into the image.

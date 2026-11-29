@@ -1,19 +1,26 @@
 {% from "_macros.html.j2" import card %}
-{% call card("Timeline · UTC", "timeline") %}
-<ol class="relative space-y-4 border-l border-slate-800 pl-5">
-  {% for e in content.timeline.events %}
-  {% set dot = {"incident_started": "bg-sky-400", "alert_raised": "bg-amber-400", "alert_last_seen": "bg-slate-500", "incident_ended": "bg-emerald-400"}[e.kind] %}
-  <li class="relative">
-    <span class="absolute -left-[1.6rem] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-slate-900 {{ dot }}"></span>
-    <time data-testid="timeline-time" class="block font-mono text-[11px] text-slate-500">{{ e.at | ts }}</time>
-    <p class="text-sm text-slate-300">{{ e.description }}</p>
+{% call card("Incident timeline", "timeline", "UTC", "history") %}
+{% set events = content.timeline.events %}
+{# A glowing rail: the line carries a soft light, each event a lit node in its kind's colour; the first node is an open ring. #}
+<ol class="relative space-y-5 before:absolute before:bottom-2 before:left-[7px] before:top-2 before:w-px before:bg-gradient-to-b before:from-amber-300/80 before:via-sky-400/70 before:to-slate-600/20 before:shadow-[0_0_8px_1px_rgb(56_189_248/0.45)] before:content-['']">
+  {% for e in events %}
+  {% set tone = {"incident_started": ("sky", "rgb(56_189_248/0.9)"), "alert_raised": ("amber", "rgb(251_191_36/0.9)"), "alert_last_seen": ("slate", "rgb(148_163_184/0.6)"), "incident_ended": ("emerald", "rgb(52_211_153/0.9)")}[e.kind] %}
+  {% set color = {"sky": "bg-sky-400 border-sky-300", "amber": "bg-amber-400 border-amber-300", "slate": "bg-slate-400 border-slate-300", "emerald": "bg-emerald-400 border-emerald-300"}[tone[0]] %}
+  <li class="relative pl-8">
+    {% if loop.first %}
+    <span aria-hidden="true" class="absolute left-0 top-1 h-[15px] w-[15px] rounded-full border-2 {{ color.split(' ')[1] }} bg-slate-950" style="box-shadow: 0 0 10px 1px {{ tone[1] | replace('_', ' ') }};"></span>
+    {% else %}
+    <span aria-hidden="true" class="absolute left-[3px] top-1.5 h-[9px] w-[9px] rounded-full {{ color.split(' ')[0] }}" style="box-shadow: 0 0 8px 1px {{ tone[1] | replace('_', ' ') }};"></span>
+    {% endif %}
+    <time data-testid="timeline-time" class="block font-mono text-[11px] text-slate-400">{{ e.at | ts }}</time>
+    <p class="mt-1 text-sm leading-6 text-slate-200">{{ e.description }}</p>
   </li>
   {% endfor %}
 </ol>
 {% if content.timeline.untimed %}
-<div class="mt-5 border-t border-slate-800 pt-4">
+<div class="mt-5 border-t border-slate-700/40 pt-4">
   <p class="mb-2 text-xs font-medium text-slate-400">Known events without a recorded time</p>
-  <ul class="space-y-1">
+  <ul class="space-y-1.5">
     {% for e in content.timeline.untimed %}
     <li class="text-sm text-slate-400"><span class="font-mono text-xs text-slate-500">{{ e.ref }}</span> · {{ e.description }}</li>
     {% endfor %}

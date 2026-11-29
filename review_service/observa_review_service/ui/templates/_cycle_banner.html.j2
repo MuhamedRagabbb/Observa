@@ -1,16 +1,28 @@
 {# Where this version stands in the review loop. Every state is shown; none reads as approved by default. #}
+{% from "_macros.html.j2" import icon %}
 {% set n = this.version %}
 {% macro banner(state, tone, title) %}
+{% set tones = {
+  'sky': ('border-sky-500/35 bg-slate-950/65 text-sky-100', 'bg-sky-500/15 text-sky-300', 'arrow-right'),
+  'amber': ('border-amber-500/35 bg-slate-950/65 text-amber-100', 'bg-amber-500/15 text-amber-300', 'warning'),
+  'rose': ('border-rose-500/40 bg-slate-950/65 text-rose-100', 'bg-rose-500/15 text-rose-300', 'warning'),
+  'emerald': ('border-emerald-500/35 bg-slate-950/65 text-emerald-100', 'bg-emerald-500/15 text-emerald-300', 'check'),
+  'slate': ('border-slate-700/50 bg-slate-950/65 text-slate-300', 'bg-slate-800 text-slate-300', 'arrow-right'),
+} %}
+{% set box, badge, glyph = tones[tone] %}
 <div data-testid="cycle-banner" data-state="{{ state }}" role="status"
-     class="mb-6 rounded-xl border px-4 py-3 text-sm {{ {'sky': 'border-sky-500/30 bg-sky-500/[0.06] text-sky-100', 'amber': 'border-amber-500/30 bg-amber-500/[0.06] text-amber-100', 'rose': 'border-rose-500/30 bg-rose-500/[0.06] text-rose-100', 'emerald': 'border-emerald-500/30 bg-emerald-500/[0.06] text-emerald-100', 'slate': 'border-slate-700 bg-slate-900 text-slate-300'}[tone] }}">
-  <p class="font-medium">{{ title }}</p>
-  <div class="mt-1 text-xs opacity-90">{{ caller() }}</div>
+     class="mb-6 flex items-start gap-3 rounded-xl border px-4 py-3.5 text-sm shadow-2xl shadow-black/30 backdrop-blur-md {{ box }}">
+  <span class="mt-px grid h-6 w-6 shrink-0 place-items-center rounded-md {{ badge }}">{{ icon(glyph, "h-3.5 w-3.5") }}</span>
+  <div class="min-w-0">
+    <p class="font-medium leading-6">{{ title }}</p>
+    <div class="mt-0.5 text-[13px] leading-6 opacity-90">{{ caller() }}</div>
+  </div>
 </div>
 {% endmacro %}
 {% if not is_current %}
   {% call banner("superseded", "slate", "Superseded by v" ~ current_version) %}
   This version was superseded by v{{ current_version }}. It is kept unchanged for comparison.
-  <a href="/ui/reports/{{ this.report_id }}/v/{{ current_version }}" class="ml-1 font-medium text-sky-300 hover:text-sky-200">Open v{{ current_version }} →</a>
+  <a href="/ui/reports/{{ this.report_id }}/v/{{ current_version }}" class="ml-1 font-medium text-sky-300 underline-offset-4 transition-colors duration-150 hover:text-sky-200 hover:underline"><span class="inline-flex items-center gap-1">Open v{{ current_version }}{{ icon("arrow-right", "h-3.5 w-3.5") }}</span></a>
   {% endcall %}
 {% elif cycle and cycle.state != "pending_review" %}
   {% set s = cycle.state %}

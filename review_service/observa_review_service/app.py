@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import Engine
 
 from observa_investigation.contracts import ErrorEnvelope
@@ -82,6 +83,8 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None,
 
         app.include_router(reviews.router)
         app.include_router(internal.router)
+    # Dashboard assets (the background image). Mounted before the UI router so /ui/static/* is never a page route.
+    app.mount("/ui/static", StaticFiles(directory=Path(__file__).parent / "ui" / "static"), name="ui-static")
     from .ui import routes as ui_routes  # the UI reuses the API's view helpers
     app.include_router(ui_routes.router)
     return app
