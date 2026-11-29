@@ -19,9 +19,9 @@ $local = @(
   "services/f5-memory",                            # observa-incident-memory   F5
   "services/f3-correlation",                       # observa-correlation       F3
   "services/f4-recommendations",                   # observa-recommendations   F4
-  "f7_reports",                 # observa-reports           F7
-  "f6_hitl",                    # observa-hitl              F6
-  "review_service"              # observa-review-service    F6/F7 host
+  "libs/f7-reports",                 # observa-reports           F7
+  "libs/f6-hitl",                    # observa-hitl              F6
+  "apps/review-service"              # observa-review-service    F6/F7 host
 )
 
 function Invoke-Pip { & $Python -m pip @args; if ($LASTEXITCODE -ne 0) { throw "pip $args failed ($LASTEXITCODE)" } }
@@ -31,7 +31,7 @@ $editable = foreach ($p in $local) { "-e"; $p }
 Invoke-Pip install --no-deps @editable
 
 Write-Host "== pass 2: third-party dependencies"
-Invoke-Pip install -r review_service/requirements.lock
+Invoke-Pip install -r apps/review-service/requirements.lock
 Invoke-Pip install "langchain>=1.5,<2" "langchain-openai>=1.1,<2"
 
 Write-Host "== check"

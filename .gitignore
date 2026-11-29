@@ -50,8 +50,8 @@ docs/project-reference/
 docs/design/
 
 # OBSERVA review service (F6/F7): local reviewer tokens and the SQLite database
-review_service/reviewers.json
-review_service/data/
+apps/review-service/reviewers.json
+apps/review-service/data/
 *.egg-info/
 
 # Local feature notes

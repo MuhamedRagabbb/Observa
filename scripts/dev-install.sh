@@ -21,9 +21,9 @@ LOCAL=(
   services/f5-memory                          # observa-incident-memory   F5
   services/f3-correlation                     # observa-correlation       F3
   services/f4-recommendations                 # observa-recommendations   F4
-  f7_reports                   # observa-reports           F7
-  f6_hitl                      # observa-hitl              F6
-  review_service               # observa-review-service    F6/F7 host
+  libs/f7-reports                             # observa-reports           F7
+  libs/f6-hitl                                # observa-hitl              F6
+  apps/review-service                         # observa-review-service    F6/F7 host
 )
 
 echo "== pass 1: local packages (editable, --no-deps)"
@@ -32,7 +32,7 @@ for p in "${LOCAL[@]}"; do args+=(-e "$p"); done
 "$PY" -m pip install --no-deps "${args[@]}"
 
 echo "== pass 2: third-party dependencies"
-"$PY" -m pip install -r review_service/requirements.lock          # exact pins shared with the images
+"$PY" -m pip install -r apps/review-service/requirements.lock          # exact pins shared with the images
 "$PY" -m pip install "langchain>=1.5,<2" "langchain-openai>=1.1,<2"  # F3/F4 (requirements.txt ranges)
 
 echo "== check"

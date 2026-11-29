@@ -5,7 +5,7 @@ include:
   - path:
       - services/f1-alerts/docker-compose.yml
       - services/f1-alerts/compose.integrated.yaml
-  - review_service/compose.integrated.yaml
+  - apps/review-service/compose.integrated.yaml
 services:
   memory-init:
     image: observa-agents:local
