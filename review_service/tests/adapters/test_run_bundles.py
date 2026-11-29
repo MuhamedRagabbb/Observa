@@ -3,7 +3,8 @@ import pytest
 
 from observa_review_service.adapters.run_bundles import RunBundles, RunContext, incident_from_f1
 
-from run_fixtures import OPEN_ID, dump, f1_doc, f2_result, f3_public, f4_result, make_run
+from run_fixtures import (OPEN_ID, dump, f1_doc, f1_snapshot, f2_result, f3_public, f3_state, f4_result,
+                          make_run, resolved)
 
 
 def test_incident_from_f1_sample():
@@ -108,6 +109,73 @@ def test_locate_finds_prior_by_run_id(tmp_path):
         b.locate(OPEN_ID, "nope")
     with pytest.raises(LookupError):
         b.locate("INC-OTHER", "inv-1")
+
+
+# ---- PR #35 review, issue 2: a run reports the F1 snapshot it was pinned to, not the live document ----
+
+def pinned_run(tmp_path, stage="initial"):
+    """A run F3 pinned to the open snapshot r3; F1 has since published the recovery as r4 (now live)."""
+    reports, runs, base = make_run(tmp_path, f2=f2_result(), f3=f3_public(), f4=f4_result(), stage=stage)
+    opened = f1_snapshot(reports, f1_doc("open"), "r3-synthetic")
+    suffix = ".initial" if stage == "initial" else ""
+    f3_state(base / "f3" / ".state" / f"correlation{suffix}.json", "r3-synthetic", stage)
+    f1_snapshot(reports, resolved(opened), "r4-synthetic")
+    return reports, runs, base
+
+
+@pytest.mark.parametrize("stage", ["initial", "final"])
+def test_latest_reports_the_snapshot_f3_pinned_not_the_live_document(tmp_path, stage):
+    reports, runs, base = pinned_run(tmp_path, stage)
+    inputs = RunBundles(reports, runs).latest(base)
+    assert inputs.incident.end_time is None  # r3 (open), although the live incident.json is resolved
+
+
+def test_locate_gives_f2_the_pinned_snapshot(tmp_path):
+    reports, runs, _ = pinned_run(tmp_path)
+    ctx = RunBundles(reports, runs).locate(OPEN_ID, "inv-1")
+    assert ctx.incident_doc["snapshot_id"] == "r3-synthetic" and ctx.incident_doc["status"] == "open"
+
+
+def test_a_revision_keeps_the_snapshot_its_own_f3_pass_was_pinned_to(tmp_path):
+    reports, runs, base = pinned_run(tmp_path)
+    dump(base / "f6" / "REQ-1" / "f2.json", f2_result("inv-2", parent_run_id="inv-1"))
+    ctx = RunBundles(reports, runs).locate(OPEN_ID, "inv-2")
+    assert ctx.incident_doc["snapshot_id"] == "r3-synthetic"  # the root run's pin: F3 state not written yet
+    f3_state(base / "f6" / "REQ-1" / "f3.state.json", "r4-synthetic")
+    assert RunBundles(reports, runs).locate(OPEN_ID, "inv-2").incident_doc["snapshot_id"] == "r4-synthetic"
+
+
+def test_a_missing_pinned_snapshot_is_not_replaced_by_the_live_document(tmp_path):
+    reports, runs, base = pinned_run(tmp_path)
+    for path in (reports / OPEN_ID / "snapshots" / "r3-synthetic").iterdir():
+        path.unlink()
+    bundles = RunBundles(reports, runs)
+    assert bundles.latest(base) is None  # not ready (or pruned): skip, never pair with another snapshot
+    with pytest.raises(LookupError, match="r3-synthetic"):
+        bundles.locate(OPEN_ID, "inv-1")
+
+
+def test_f3_decision_files_pin_the_run_before_its_state_is_published(tmp_path):
+    """F3 writes <snapshot>.<phase>.<round>.decision.json while it works and correlation.json last."""
+    reports, runs, base = pinned_run(tmp_path)
+    state_dir = base / "f3" / ".state"
+    (state_dir / "correlation.initial.json").unlink()
+    dump(state_dir / "r3-synthetic.initial.0.decision.json", {})
+    dump(state_dir / "r9-synthetic.final.0.decision.json", {})  # another phase: not this run's pin
+    assert RunBundles(reports, runs).latest(base).incident.end_time is None
+
+
+def test_an_unsafe_pinned_snapshot_id_is_refused(tmp_path):
+    reports, runs, base = pinned_run(tmp_path)
+    f3_state(base / "f3" / ".state" / "correlation.initial.json", "../../elsewhere")
+    with pytest.raises(ValueError, match="snapshot"):
+        RunBundles(reports, runs).latest(base)
+
+
+def test_a_run_without_f3_pinning_still_uses_the_live_document(tmp_path):
+    """Folders written before F3 recorded its pin (and the plain fixtures) keep the old behaviour."""
+    reports, runs, base = make_run(tmp_path, f2=f2_result(), f1_key="open")
+    assert RunBundles(reports, runs).latest(base).incident.incident_id == OPEN_ID
 
 
 def test_run_context_is_frozen(tmp_path):

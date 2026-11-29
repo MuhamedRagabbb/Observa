@@ -1,5 +1,6 @@
 """Small fake F3 and F4 stand-ins proving the F5 read-side connection points work."""
 
+from observa_testkit import repo_root
 import copy
 import json
 import tempfile
@@ -10,7 +11,7 @@ from observa.f5_memory import IncidentMemory
 from observa.f5_memory.integration import populate_correlation_state, similar_incidents_for_recommendation
 from observa.f5_memory.sources import FakeApprovalSource
 
-FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+FIXTURES = repo_root() / "fixtures"
 
 
 def fake_correlation_state(current):

@@ -1,4 +1,5 @@
 """The container setup must keep the service local, keep secrets out of the image and match Settings."""
+from observa_testkit import repo_root
 import re
 from pathlib import Path
 
@@ -8,7 +9,7 @@ import yaml
 from observa_review_service.settings import Settings
 
 SERVICE = Path(__file__).resolve().parents[1]
-REPO = SERVICE.parent
+REPO = repo_root()
 
 
 @pytest.fixture(scope="module")
@@ -147,9 +148,78 @@ def _env_files(service):
     return [e if isinstance(e, str) else e["path"] for e in service.get("env_file", [])]
 
 
+def _included_files(root_compose):
+    """Every compose file the root includes, for both the short (path) and the long ({path: [...]}) syntax."""
+    files = []
+    for entry in root_compose["include"]:
+        paths = entry if isinstance(entry, str) else entry["path"]
+        files.extend([paths] if isinstance(paths, str) else paths)
+    return files
+
+
 def test_root_compose_includes_the_integrated_file_and_keeps_its_other_includes(root_compose):
-    assert "review_service/compose.integrated.yaml" in root_compose["include"]
-    assert {"dummy-app/docker-compose.yml", "alert-detection-grouping/docker-compose.yml"} <= set(root_compose["include"])
+    included = _included_files(root_compose)
+    assert "review_service/compose.integrated.yaml" in included
+    assert {"dummy-app/docker-compose.yml", "alert-detection-grouping/docker-compose.yml"} <= set(included)
+
+
+# ---- PR #35 review, issue 3: F1's telemetry network, standalone and integrated -------------------------
+
+F1_COMPOSE = "alert-detection-grouping/docker-compose.yml"
+F1_INTEGRATED = "alert-detection-grouping/compose.integrated.yaml"
+
+
+def _load(rel):
+    return yaml.safe_load((REPO / rel).read_text(encoding="utf-8"))
+
+
+def test_standalone_f1_joins_the_dummy_apps_own_observability_network():
+    """The README's standalone run (dummy app up, then F1 as its own project) must land F1 on the network
+    where prometheus, loki and jaeger live: the dummy app project's `observability` network."""
+    dummy = _load("dummy-app/docker-compose.yml")
+    for service in ("prometheus", "loki", "jaeger"):
+        assert "observability" in dummy["services"][service]["networks"], service
+    expected = f"{dummy['name']}_observability"  # observa-dummy_observability
+    assert _load(F1_COMPOSE)["networks"]["telemetry"] == {
+        "external": True, "name": "${OBSERVABILITY_NETWORK:-" + expected + "}"}
+
+
+def test_integrated_root_project_overrides_f1_onto_its_own_shared_network(root_compose):
+    [entry] = [e for e in root_compose["include"] if isinstance(e, dict) and F1_COMPOSE in e["path"]]
+    assert entry["path"] == [F1_COMPOSE, F1_INTEGRATED]  # the override is applied after F1's own file
+    override = _load(F1_INTEGRATED)["networks"]["telemetry"]
+    assert override == root_compose["networks"]["telemetry"]  # the network the root project itself creates
+    assert override["external"] is False and override["name"].endswith(":-observa_observability}")
+
+
+def _resolved(*args, cwd):
+    import json
+    import os
+    import shutil
+    import subprocess
+    if shutil.which("docker") is None:
+        pytest.skip("docker CLI not installed")
+    env = {k: v for k, v in os.environ.items() if k != "OBSERVABILITY_NETWORK"}  # test the defaults
+    done = subprocess.run(["docker", "compose", *args, "config", "--format", "json", "--no-env-resolution"],
+                          cwd=cwd, env=env, capture_output=True, text=True, timeout=120)
+    if done.returncode != 0 and "docker: 'compose' is not a docker command" in done.stderr:
+        pytest.skip("docker compose plugin not installed")
+    assert done.returncode == 0, done.stderr[-2000:]
+    return json.loads(done.stdout)
+
+
+def test_compose_resolves_f1_to_the_right_network_standalone_and_integrated():
+    """What Docker Compose itself makes of both setups with default settings (read-only: config only)."""
+    standalone = _resolved(cwd=REPO / "alert-detection-grouping")
+    assert standalone["networks"]["telemetry"]["name"] == "observa-dummy_observability"
+    assert standalone["networks"]["telemetry"]["external"] is True
+    assert "telemetry" in standalone["services"]["alerts"]["networks"]
+    integrated = _resolved("-f", "compose.yaml", cwd=REPO)
+    assert integrated["networks"]["telemetry"]["name"] == "observa_observability"
+    assert not integrated["networks"]["telemetry"].get("external", False)
+    assert "telemetry" in integrated["services"]["alerts"]["networks"]
+    assert integrated["networks"]["observability"]["name"] == "observa_observability"  # where the dummy app's
+    # prometheus/loki/jaeger sit in the root project: F1's telemetry network is that same Docker network
 
 
 def test_integrated_file_defines_the_four_review_services(integrated):

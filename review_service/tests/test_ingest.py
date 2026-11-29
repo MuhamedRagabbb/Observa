@@ -6,7 +6,7 @@ import httpx
 from observa_review_service import ingest
 from observa_review_service.adapters.run_bundles import RunBundles
 
-from run_fixtures import dump, f2_result, f3_public, f4_result, make_run
+from run_fixtures import dump, f1_doc, f1_snapshot, f2_result, f3_public, f3_state, f4_result, make_run, resolved
 
 TOKEN = "service-token"
 
@@ -43,6 +43,22 @@ def test_ingest_posts_once_per_change(tmp_path):
         assert ingest.ingest_once(bundles, client, TOKEN) == 1
         assert len(service.posts) == 2
         assert service.posts[1][2]["recommendations"]["recommendation_options"][0]["action"] == "Restart the pool"
+
+
+def test_a_later_f1_resolution_does_not_rewrite_an_earlier_run(tmp_path):
+    """PR #35 review, issue 2: an investigation finished while the incident was open must keep reporting
+    the open snapshot it was pinned to. F1 recording the recovery later must neither change that report
+    nor post a new version (a reviewer would read it as the investigation verifying the recovery)."""
+    reports, runs, base = make_run(tmp_path, f2=f2_result(), f3=f3_public(), f4=f4_result(), stage="initial")
+    opened = f1_snapshot(reports, f1_doc("open"), "r3-synthetic")
+    f3_state(base / "f3" / ".state" / "correlation.initial.json", "r3-synthetic", "initial")
+    bundles, service = RunBundles(reports, runs), FakeService()
+    with service.client() as client:
+        assert ingest.ingest_once(bundles, client, TOKEN) == 1
+        f1_snapshot(reports, resolved(opened), "r4-synthetic")  # F1 publishes the recovery at 11:00
+        assert ingest.ingest_once(bundles, client, TOKEN) == 0  # the old run is reprocessed: nothing new
+    [(_, _, body)] = service.posts
+    assert body["incident"]["end_time"] is None
 
 
 def test_ingest_skips_runs_without_a_finished_f2(tmp_path):

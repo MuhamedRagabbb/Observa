@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "observa-correlation"
+version = "0.1.0"
+description = "OBSERVA Feature 3: cross-signal root-cause correlation"
+requires-python = ">=3.12"
+dependencies = [
+    "observa-alerts==0.1.0",
+    "observa-investigation==0.1.0",
+    "observa-incident-memory==0.1.0",
+    # third-party, as in requirements.txt
+    "langchain>=1.5,<2",
+    "langchain-openai>=1.1,<2",
+    "python-dotenv>=1,<2",
+    "pydantic>=2,<3",
+]
+
+[project.optional-dependencies]
+test = ["observa-testkit==0.1.0"]
+
+# Interim layout (monorepo plan, Phase 1): this folder IS the `correlation_agent` package, so the
+# package is mapped onto "." here. Phase 2 moves it to services/f3-correlation/correlation_agent/
+# and this file one level up, where a plain packages.find replaces the mapping.
+[tool.setuptools]
+package-dir = { "correlation_agent" = "." }
+packages = [
+    "correlation_agent",
+    "correlation_agent.agent",
+    "correlation_agent.docker",
+    "correlation_agent.reporting",
+]

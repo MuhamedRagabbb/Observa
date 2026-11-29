@@ -1,11 +1,12 @@
 """Builds real teammate run folders (F1 doc, F2/F3/F4 outputs) in a temp directory."""
+from observa_testkit import repo_root
 import json
 from pathlib import Path
 
 from observa_investigation.contracts import InvestigationResult, SignalOutput
 from recommendation_agent.agent.contracts import ContractRecommendationOption, RecommendationResult
 
-SAMPLE = json.loads((Path(__file__).resolve().parents[2] / "fixtures" / "f1_incident_sample.json")
+SAMPLE = json.loads((repo_root() / "fixtures" / "f1_incident_sample.json")
                     .read_text(encoding="utf-8"))
 OPEN_ID = "INC-F1-SAMPLE-OPEN"
 FOLDER = f"{OPEN_ID}-20261104T090100Z-abc123"
@@ -44,6 +45,26 @@ def dump(path: Path, payload) -> Path:
     data = payload.model_dump(mode="json") if hasattr(payload, "model_dump") else payload
     path.write_text(json.dumps(data), encoding="utf-8")
     return path
+
+
+def f1_snapshot(reports: Path, doc: dict, snapshot_id: str, *, live: bool = True) -> dict:
+    """Publish an F1 snapshot the way F1 does: <reports>/<INC>/snapshots/<id>/incident.json (kept for
+    good) and, when `live`, the same document as the current <reports>/<INC>/incident.json."""
+    doc = {**doc, "snapshot_id": snapshot_id}
+    dump(reports / doc["id"] / "snapshots" / snapshot_id / "incident.json", doc)
+    if live:
+        dump(reports / doc["id"] / "incident.json", doc)
+    return doc
+
+
+def resolved(doc: dict, at="2026-11-04T11:00:00Z") -> dict:
+    """The same incident after F1 recorded its recovery."""
+    return {**doc, "status": "resolved", "resolved_at": at}
+
+
+def f3_state(path: Path, snapshot_id: str, phase: str = "initial") -> Path:
+    """F3's saved CorrelationResult: report.history.snapshot_id is the F1 snapshot the run was pinned to."""
+    return dump(path, {"report": {"history": {"snapshot_id": snapshot_id, "phase": phase}}})
 
 
 def make_run(root: Path, f2=None, f3=None, f4=None, folder=FOLDER, f1_key="open", stage="final"):

@@ -11,6 +11,7 @@ F7 inbound models before it is written, and the output is deterministic.
         --f3-correlation <F3 public output.json of that run> \
         --f3-failed <F3 failed_contract_result JSON for that incident>
 """
+from observa_testkit import repo_root
 import argparse
 import hashlib
 import json
@@ -20,7 +21,7 @@ from observa_investigation.contracts import InvestigationResult
 from observa_reports.inputs import CorrelationResultIn, F1Output, RecommendationResultIn, ReportInputs
 
 OUT = Path(__file__).resolve().parent
-REPO = OUT.parents[1]
+REPO = repo_root()
 SEVERITY = {"warning": "medium", "critical": "critical"}
 
 

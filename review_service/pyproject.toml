@@ -23,7 +23,7 @@ dependencies = [
 [project.optional-dependencies]
 # F6 (review gate, outbox, feedback) is optional so the F7 read side installs and runs alone.
 f6 = ["observa-hitl==0.1.0"]
-test = ["pytest==9.2.0", "httpx==0.28.1"]
+test = ["pytest==9.2.0", "httpx==0.28.1", "observa-testkit==0.1.0"]
 
 [tool.setuptools.packages.find]
 where = ["."]

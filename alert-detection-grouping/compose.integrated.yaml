@@ -1,0 +1,8 @@
+# Override applied only by the root compose.yaml (include: path: [docker-compose.yml, this file]).
+# In the integrated `observa` project the dummy app's telemetry services sit on observa_observability,
+# a network the root project creates itself, so F1 joins it instead of the standalone external
+# observa-dummy_observability. Keep this block identical to the root compose.yaml `telemetry` network.
+networks:
+  telemetry:
+    external: false
+    name: ${OBSERVABILITY_NETWORK:-observa_observability}

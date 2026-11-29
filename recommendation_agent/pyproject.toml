@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "observa-recommendations"
+version = "0.1.0"
+description = "OBSERVA Feature 4: evidence-backed remediation recommendations"
+requires-python = ">=3.12"
+dependencies = [
+    "observa-alerts==0.1.0",
+    "observa-incident-memory==0.1.0",
+    # third-party, as in requirements.txt
+    "pydantic>=2,<3",
+    "python-dotenv>=1,<2",
+    "langchain>=1.5,<2",
+    "langchain-openai>=1.1,<2",
+]
+
+[project.optional-dependencies]
+test = ["observa-testkit==0.1.0"]
+
+# Interim layout (monorepo plan, Phase 1): this folder IS the `recommendation_agent` package, so the
+# package is mapped onto "." here. Phase 2 moves it to services/f4-recommendations/recommendation_agent/
+# and this file one level up, where a plain packages.find replaces the mapping.
+[tool.setuptools]
+package-dir = { "recommendation_agent" = "." }
+packages = [
+    "recommendation_agent",
+    "recommendation_agent.agent",
+    "recommendation_agent.docker",
+]

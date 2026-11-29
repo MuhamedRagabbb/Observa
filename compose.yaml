@@ -1,7 +1,10 @@
 name: observa
 include:
   - dummy-app/docker-compose.yml
-  - alert-detection-grouping/docker-compose.yml
+  # F1's own file joins the standalone dummy app's network; the override moves it onto this project's.
+  - path:
+      - alert-detection-grouping/docker-compose.yml
+      - alert-detection-grouping/compose.integrated.yaml
   - review_service/compose.integrated.yaml
 services:
   memory-init:

@@ -1,5 +1,6 @@
 """Feature 1 incident shape -> Feature 5 incident context. Synthetic fixture only."""
 
+from observa_testkit import repo_root
 import copy
 import json
 import tempfile
@@ -10,7 +11,7 @@ from observa.f5_memory import IncidentMemory, MemoryOperationError
 from observa.f5_memory.f1_adapter import incident_context_from_f1
 from observa.f5_memory.sources import FakeApprovalSource
 
-FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+FIXTURES = repo_root() / "fixtures"
 
 
 class F1AdapterTests(unittest.TestCase):

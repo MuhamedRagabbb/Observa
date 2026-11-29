@@ -1,5 +1,6 @@
 """F6 → F5 write path: IncidentMemorySink behind F6's MemorySink port (fake F6/F7 data only)."""
 
+from observa_testkit import repo_root
 import copy
 import json
 import socket
@@ -13,7 +14,7 @@ from observa.f5_memory.f6_handoff import (FakeReviewService, F6ApprovalSource, H
                                           IncidentMemorySink, handoff_for, validate_handoff)
 from tests.review_server import ReviewServer
 
-FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+FIXTURES = repo_root() / "fixtures"
 
 
 class HandoffTestCase(unittest.TestCase):

@@ -5,6 +5,7 @@ live-docker/``) and F2 tests read F2's example results (``investigation/fixtures
 read-only. Memory itself holds only F5's fake, synthetic approvals.
 """
 
+from observa_testkit import repo_root
 import copy
 import json
 import tempfile
@@ -20,7 +21,7 @@ from observa.f5_memory.integration import similar_incidents_for_correlation_resu
 from observa.f5_memory.relevance import KeywordScorer
 from observa.f5_memory.sources import FakeApprovalSource
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = repo_root()
 FIXTURES = ROOT / "fixtures"
 F1_LIVE = sorted((ROOT / "alert-detection-grouping" / "examples" / "live-docker").glob("*/*.json"))
 F2_EXAMPLES = sorted((ROOT / "investigation" / "fixtures").glob("investigation_result_*.json"))

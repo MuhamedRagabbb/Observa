@@ -27,7 +27,7 @@ from observa_reports.errors import ReportError
 from observa_reports.inputs import ReportInputs
 from observa_reports.service import ReportService
 
-from .run_bundles import RunBundles, RunContext
+from .run_bundles import RunBundles, RunContext, origin
 
 log = logging.getLogger(__name__)
 
@@ -94,14 +94,14 @@ def f5_recommendation_lookup(database: str) -> Callable:
 
 
 def _other_investigations(ctx: RunContext) -> list[InvestigationResult]:
-    """The `.impact` investigation next to the prior one (same phase), kept unchanged; none is fine."""
-    f2 = ctx.folder / "f2"
-    for phase in ("", ".initial"):
-        main = f2 / f"investigation{phase}.json"
-        if main.is_file() and InvestigationResult.model_validate(_read(main)).run_id == ctx.prior.run_id:
-            impact = f2 / f"investigation{phase}.impact.json"
-            return [InvestigationResult.model_validate(_read(impact))] if impact.is_file() else []
-    return []
+    """The `.impact` investigation next to the run's own F2 output that the prior descends from (same
+    phase), kept unchanged; none is fine. A human revision's prior (f6/<request_id>/f2.json) is followed
+    back through parent_run_id, so every round gives F3 the same impact investigation."""
+    main = origin(ctx.folder, ctx.prior.run_id)
+    if main is None:
+        return []
+    impact = main.with_name(main.name.removesuffix(".json") + ".impact.json")
+    return [InvestigationResult.model_validate(_read(impact))] if impact.is_file() else []
 
 
 class F2Refused(Exception):

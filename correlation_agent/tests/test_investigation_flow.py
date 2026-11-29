@@ -1,4 +1,5 @@
 """Exercise the Docker worker with real F1 bundles and scripted provider replies."""
+from observa_testkit import repo_root
 import json
 import os
 import sqlite3
@@ -95,7 +96,7 @@ class InvestigationFlowTests(unittest.TestCase):
         self.assertEqual(result.follow_up_request.target_agents, ["logs"])
 
     def test_empty_and_unavailable_memory_are_distinct(self):
-        fixture = Path(__file__).resolve().parents[2] / "fixtures" / "f1_incident_sample.json"
+        fixture = repo_root() / "fixtures" / "f1_incident_sample.json"
         incident = json.loads(fixture.read_bytes())["incidents"]["open"]
         with tempfile.TemporaryDirectory() as tmp:
             database = Path(tmp) / "memory.sqlite3"
@@ -135,7 +136,7 @@ class InvestigationFlowTests(unittest.TestCase):
                 agents["logs"].llm = SelectEvidence()
                 return Orchestrator.follow_up(orch, *args, **kwargs)
             database = root / "memory.sqlite3"
-            fixture = Path(__file__).resolve().parents[2] / "fixtures" / "approval_snapshots.json"
+            fixture = repo_root() / "fixtures" / "approval_snapshots.json"
             memory = IncidentMemory(database, FakeApprovalSource.from_file(fixture))
             memory.save_approved_incident("DEC-202-v1")
             args = (root / "reports", doc["id"], folder, doc["snapshot_id"])
@@ -220,7 +221,7 @@ class InvestigationFlowTests(unittest.TestCase):
 
 
     def test_contradicting_evidence_is_retained_and_cannot_support_a_cause(self):
-        fixture = Path(__file__).parents[2] / "investigation" / "fixtures" / "investigation_result_completed.json"
+        fixture = repo_root() / "investigation" / "fixtures" / "investigation_result_completed.json"
         raw = json.loads(fixture.read_bytes())
         finding = raw["logs_output"]["findings"][0]
         finding["evidence_links"].append({
@@ -237,7 +238,7 @@ class InvestigationFlowTests(unittest.TestCase):
                                   supporting_rows=[2], related_rows=[]), rows)
 
     def test_invalid_evidence_reference_is_reported_as_unverified(self):
-        fixture = Path(__file__).parents[2] / "investigation" / "fixtures" / "investigation_result_completed.json"
+        fixture = repo_root() / "investigation" / "fixtures" / "investigation_result_completed.json"
         raw = json.loads(fixture.read_bytes())
         finding = raw["logs_output"]["findings"][1]
         finding["claim_kind"] = "observation"
@@ -270,7 +271,7 @@ class InvestigationFlowTests(unittest.TestCase):
         self.assertEqual(invalid_link["support_status"], "unverified")
 
     def test_exhausted_follow_up_maps_to_inconclusive_contract_status(self):
-        fixture = Path(__file__).parents[2] / "investigation" / "fixtures" / "investigation_result_completed.json"
+        fixture = repo_root() / "investigation" / "fixtures" / "investigation_result_completed.json"
         report = get_structured_file(json.loads(fixture.read_bytes()))
         result = resolve(RequestEvidence(requests=[EvidenceRequest(signal="logs", required="more logs",
             reason="No origin evidence yet")], candidates=[]), report, [], [])

@@ -1,3 +1,4 @@
+from observa_testkit import repo_root
 import copy
 import json
 import re
@@ -14,7 +15,7 @@ from observa.f5_memory.service import DEFAULT_DATABASE, SCHEMA_VERSION
 from observa.f5_memory.sources import FakeApprovalSource
 from observa.f5_memory.validation import content_digest
 
-FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+FIXTURES = repo_root() / "fixtures"
 APPROVED_LATEST = ["DEC-201-v2", "DEC-202-v1", "DEC-203-v1", "DEC-204-v1", "DEC-205-v1", "DEC-207-v1", "DEC-208-v1"]
 
 

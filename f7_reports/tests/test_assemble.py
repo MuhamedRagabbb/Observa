@@ -1,4 +1,5 @@
 """Task 1.1: assemble(inputs) -> ReportContent, canonical JSON and digest (F7-US-01)."""
+from observa_testkit import repo_root
 import json
 import time
 from pathlib import Path
@@ -7,7 +8,7 @@ from observa_reports.assemble import assemble
 from observa_reports.content import DRAFT_NOTICE, canonical_json, digest
 from observa_reports.inputs import ReportInputs
 
-FIXTURES = Path(__file__).resolve().parents[2] / "review_service" / "fixtures"
+FIXTURES = repo_root() / "review_service" / "fixtures"
 PAYMENTS = "INC-6558d5b7036a44934e9e"
 
 

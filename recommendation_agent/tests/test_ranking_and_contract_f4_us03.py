@@ -1,6 +1,7 @@
 """Tests for F4-US-03: Ranking, tie-breaking, F4->F7 contract handoff, CLI, and worker integration."""
 from __future__ import annotations
 
+from observa_testkit import repo_root
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -248,7 +249,7 @@ class RankingAndContractTests(unittest.TestCase):
         self.assertIsNotNone(failed_res.error)
 
     def test_cli_offline_round_trip(self):
-        repo_root = Path(__file__).resolve().parents[2]
+        root = repo_root()
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
             f3_path = tmp_dir / "f3_output.json"
@@ -285,7 +286,7 @@ class RankingAndContractTests(unittest.TestCase):
             )
             proc = subprocess.run(
                 [sys.executable, "-m", "recommendation_agent", str(f3_path), "--no-llm", "--out", str(out_json)],
-                cwd=repo_root,
+                cwd=root,
                 capture_output=True,
                 text=True,
                 check=True,
@@ -304,7 +305,7 @@ class RankingAndContractTests(unittest.TestCase):
                     "--out",
                     str(out_md),
                 ],
-                cwd=repo_root,
+                cwd=root,
                 capture_output=True,
                 text=True,
                 check=True,

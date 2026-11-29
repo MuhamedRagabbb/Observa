@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest==9.2.0"]
+test = ["pytest==9.2.0", "observa-testkit==0.1.0"]
 
 [tool.setuptools.packages.find]
 where = ["."]

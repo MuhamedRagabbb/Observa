@@ -1,6 +1,7 @@
 """Tests for F4-US-01: Evidence-aware recommendation option generation."""
 from __future__ import annotations
 
+from observa_testkit import repo_root
 from datetime import datetime, timezone
 import json
 import unittest
@@ -303,7 +304,7 @@ class OptionGenerationTests(unittest.TestCase):
             self.assertEqual(res.status, "ok")
             self.assertEqual(res.items, [])
 
-            snaps_path = Path(__file__).resolve().parents[2] / "fixtures" / "approval_snapshots.json"
+            snaps_path = repo_root() / "fixtures" / "approval_snapshots.json"
             if snaps_path.is_file():
                 snaps = json.loads(snaps_path.read_text(encoding="utf-8"))
                 seeded = IncidentMemory(f"{tmp}/seeded.sqlite3", approval_source=FakeApprovalSource(snaps))

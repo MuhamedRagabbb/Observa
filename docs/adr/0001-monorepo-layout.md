@@ -1,0 +1,19 @@
+---
+status: accepted
+---
+
+# Monorepo layout: apps, services, libs; folders move, Python packages keep their names
+
+The repository grew one top-level folder per feature, each with its own way of being imported (some had no packaging and needed `PYTHONPATH`). We reorganise it into `apps/` (deployable products: `dummy-app`, `review-service`), `services/` (the investigation pipeline F1–F5, with the US01–US03 signal agents under `services/f2-investigation/agents/` because only F2 uses them) and `libs/` (F6 `f6-hitl`, F7 `f7-reports`, `testkit`), and every Python package installs with `pip install -e` (`scripts/dev-install`). Folder names change; **no import name changes** (`observa_alerts`, `correlation_agent`, `observa_review_service`, …), so a move touches paths, never imports. Test and tooling paths reach the repository root only through `observa_testkit.repo_root()`, never by counting `Path(__file__).parents[N]`.
+
+## Considered options
+
+- **`infra/` for compose files and Dockerfiles**: rejected. The root `compose.yaml` stays the single entry point and each Dockerfile stays beside the code it builds, so a feature's build lives with that feature.
+- **US01–US03 under `libs/`**: rejected; they are F2's signal agents, not shared libraries.
+- **A `uv` workspace**: rejected for now; plain `pip install -e` keeps the tooling the team already uses.
+- **Empty `libs/shared-contracts` / `libs/shared-telemetry`**: not created. Contracts still live in `observa_investigation.contracts`; extracting them is a code change with its own decision.
+
+## Consequences
+
+- The move is phased (plan: `.superpowers/plans/monorepo-structure-plan.md`, local); `dummy-app` moves last because the live stack runs from its folder.
+- Git-ignored local state (`.env`, `reviewers.json`, `data/`, `runs/`, `reports/`) does not move with `git mv` and is carried by hand.

@@ -1,4 +1,5 @@
 """The F5 adapter: the real IncidentMemorySink behind F6's MemorySink port (fake F6/F7 data only)."""
+from observa_testkit import repo_root
 import json
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from observa_review_service.settings import Settings
 from observa.f5_memory import MemoryOperationError
 from observa.f5_memory.f6_handoff import FakeReviewService, IncidentMemorySink, handoff_for
 
-SNAPSHOTS = json.loads((Path(__file__).resolve().parents[3] / "fixtures" / "approval_snapshots.json")
+SNAPSHOTS = json.loads((repo_root() / "fixtures" / "approval_snapshots.json")
                        .read_text(encoding="utf-8"))
 SNAPSHOT = next(s for s in SNAPSHOTS if s["decision"]["decision_id"] == "DEC-201-v2")
 HANDOFF = ApprovedReportHandoff.model_validate(handoff_for(SNAPSHOT))

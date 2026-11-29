@@ -1,0 +1,38 @@
+# Install every OBSERVA Python package in editable mode into one environment (dummy-app excluded:
+# it keeps its own environment). Usage:  scripts\dev-install.ps1 [-Python path\to\python.exe]
+#
+# Order matters for safety: pass 1 installs ALL local packages with --no-deps, so when pass 2
+# resolves third-party dependencies, names such as "observa-alerts" are already satisfied locally
+# and pip never looks them up on a package index (no dependency confusion).
+param([string]$Python = "python")
+$ErrorActionPreference = "Stop"
+Set-Location (Split-Path -Parent $PSScriptRoot)
+
+# Dependency order: leaves first.
+$local = @(
+  "libs/testkit",               # observa-testkit (test helpers)
+  "alert-detection-grouping",   # observa-alerts            F1
+  "us01_logs_agent",            # observa-logs-agent        F2 / US01
+  "us02_metrics_agent",         # observa-metrics-agent     F2 / US02
+  "us03_traces_agent",          # observa-traces-agent      F2 / US03
+  "investigation",              # observa-investigation     F2
+  ".",                          # observa-incident-memory   F5 (root pyproject until Phase 2)
+  "correlation_agent",          # observa-correlation       F3
+  "recommendation_agent",       # observa-recommendations   F4
+  "f7_reports",                 # observa-reports           F7
+  "f6_hitl",                    # observa-hitl              F6
+  "review_service"              # observa-review-service    F6/F7 host
+)
+
+function Invoke-Pip { & $Python -m pip @args; if ($LASTEXITCODE -ne 0) { throw "pip $args failed ($LASTEXITCODE)" } }
+
+Write-Host "== pass 1: local packages (editable, --no-deps)"
+$editable = foreach ($p in $local) { "-e"; $p }
+Invoke-Pip install --no-deps @editable
+
+Write-Host "== pass 2: third-party dependencies"
+Invoke-Pip install -r review_service/requirements.lock
+Invoke-Pip install "langchain>=1.5,<2" "langchain-openai>=1.1,<2"
+
+Write-Host "== check"
+Invoke-Pip check

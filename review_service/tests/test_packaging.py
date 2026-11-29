@@ -1,4 +1,5 @@
 """The composition root must install and run with F7 alone; F6 is an optional extra."""
+from observa_testkit import repo_root
 import tomllib
 from pathlib import Path
 
@@ -22,7 +23,7 @@ def test_f6_is_available_as_the_f6_extra():
     assert "observa-hitl" in names(project()["optional-dependencies"]["f6"])
 
 
-F6_PYPROJECT = Path(__file__).resolve().parents[2] / "f6_hitl" / "pyproject.toml"
+F6_PYPROJECT = repo_root() / "f6_hitl" / "pyproject.toml"
 LOCK = Path(__file__).resolve().parents[1] / "requirements.lock"
 
 

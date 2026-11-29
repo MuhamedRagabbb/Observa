@@ -1,4 +1,5 @@
 """Helpers shared by the F6 tests (uniquely named so it never collides with other suites' helpers)."""
+from observa_testkit import repo_root
 import hashlib
 import json
 from datetime import datetime, timedelta, timezone
@@ -6,7 +7,7 @@ from pathlib import Path
 
 from observa_reports.inputs import ReportInputs
 
-FIXTURES = Path(__file__).resolve().parents[2] / "review_service" / "fixtures"
+FIXTURES = repo_root() / "review_service" / "fixtures"
 CLOCK = datetime(2026, 11, 25, 12, 0, tzinfo=timezone.utc)
 
 

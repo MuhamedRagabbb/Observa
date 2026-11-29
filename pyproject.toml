@@ -9,6 +9,9 @@ description = "OBSERVA Feature 5: local approved incident knowledge memory proto
 requires-python = ">=3.11"
 dependencies = []
 
+[project.optional-dependencies]
+test = ["observa-testkit==0.1.0"]
+
 [project.scripts]
 observa-memory = "observa.f5_memory.cli:main"
 

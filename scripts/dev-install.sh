@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Install every OBSERVA Python package in editable mode into one environment (dummy-app excluded:
+# it keeps its own environment). Usage, from anywhere:  scripts/dev-install.sh [path/to/python]
+#
+# Order matters for safety: pass 1 installs ALL local packages with --no-deps, so when pass 2
+# resolves third-party dependencies, names such as "observa-alerts" are already satisfied locally
+# and pip never looks them up on a package index (no dependency confusion).
+set -euo pipefail
+PY=${1:-python}
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$ROOT"
+
+# Dependency order: leaves first.
+LOCAL=(
+  libs/testkit                 # observa-testkit (test helpers)
+  alert-detection-grouping     # observa-alerts            F1
+  us01_logs_agent              # observa-logs-agent        F2 / US01
+  us02_metrics_agent           # observa-metrics-agent     F2 / US02
+  us03_traces_agent            # observa-traces-agent      F2 / US03
+  investigation                # observa-investigation     F2
+  .                            # observa-incident-memory   F5 (root pyproject until Phase 2)
+  correlation_agent            # observa-correlation       F3
+  recommendation_agent         # observa-recommendations   F4
+  f7_reports                   # observa-reports           F7
+  f6_hitl                      # observa-hitl              F6
+  review_service               # observa-review-service    F6/F7 host
+)
+
+echo "== pass 1: local packages (editable, --no-deps)"
+args=()
+for p in "${LOCAL[@]}"; do args+=(-e "$p"); done
+"$PY" -m pip install --no-deps "${args[@]}"
+
+echo "== pass 2: third-party dependencies"
+"$PY" -m pip install -r review_service/requirements.lock          # exact pins shared with the images
+"$PY" -m pip install "langchain>=1.5,<2" "langchain-openai>=1.1,<2"  # F3/F4 (requirements.txt ranges)
+
+echo "== check"
+"$PY" -m pip check

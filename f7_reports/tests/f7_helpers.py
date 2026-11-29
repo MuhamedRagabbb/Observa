@@ -1,4 +1,5 @@
 """Helpers shared by F7 tests (a uniquely named module, so it never collides with another conftest)."""
+from observa_testkit import repo_root
 import json
 from contextlib import contextmanager
 from pathlib import Path
@@ -7,7 +8,7 @@ from sqlalchemy import create_engine, event
 
 from observa_reports.inputs import ReportInputs
 
-FIXTURES = Path(__file__).resolve().parents[2] / "review_service" / "fixtures"
+FIXTURES = repo_root() / "review_service" / "fixtures"
 
 
 def load(group, name):

@@ -200,6 +200,47 @@ def test_real_orchestrator_and_f4_publish_v2(loop, agents):
     assert f4["correlation_run_id"] == "corr-2" and f4["incident_id"] == OPEN_ID
 
 
+def request_changes_again(loop, version, feedback):
+    """Request changes on `version` and interpret it; returns the new reinvestigation event payload."""
+    alice = ReviewerDirectory.from_file(write_reviewers(loop.base.parent / "reviewers-2.json")).get("rev-alice")
+    [(report_id,)] = rows(loop.engine, "SELECT report_id FROM report_heads")
+    ReviewGate(clock=clock).submit(lambda: unit_of_work(loop.engine), alice, DecisionCommand(
+        report_id=report_id, version=version, decision="request_changes",
+        idempotency_key=f"f2-v{version}", feedback=feedback))
+    Relay(loop.engine, {INTERPRET_EVENT: interpret_handler(loop.engine, FakeInterpreter(), clock=clock)},
+          clock=clock).run_once()
+    payloads = [json.loads(p) for (p,) in rows(
+        loop.engine, f"SELECT payload FROM outbox_events WHERE event_type='{REINVESTIGATION_EVENT}'")]
+    [newest] = [p for p in payloads if p["request_id"] != loop.payload["request_id"]]
+    return newest
+
+
+def test_second_change_request_reinvestigates_v2_and_publishes_v3(loop, agents):
+    """PR #35 review, issue 1: v2's investigation lives in f6/<request_id>/f2.json, not in f2/. A change
+    request on v2 must find it, use it as the parent run and produce v3 (not a failed revision)."""
+    dump(loop.base / "f2" / "investigation.impact.json", f2_result(run_id="inv-impact"))
+    f3 = ScriptedF3()
+    reinvestigator = f2_for(loop, real_pipeline(loop, agents, f3))
+    deliver(loop, reinvestigator)
+    [(v2_run,)] = rows(loop.engine, "SELECT f2_run_id FROM reinvestigations")
+    assert cycles(loop.engine) == [(1, "superseded"), (2, "pending_review")]
+
+    first_request = loop.payload["request_id"]
+    loop.payload = request_changes_again(loop, 2, "Now re-check the traces on api-gateway.")
+    assert loop.payload["follow_up"]["source_run_id"] == v2_run
+    deliver(loop, reinvestigator)
+
+    status = {rid: (s, err) for rid, s, err in rows(loop.engine, "SELECT request_id, status, last_error "
+                                                                 "FROM reinvestigations")}
+    assert status == {first_request: ("completed", None), loop.payload["request_id"]: ("completed", None)}
+    assert cycles(loop.engine) == [(1, "superseded"), (2, "superseded"), (3, "pending_review")]
+    assert rows(loop.engine, "SELECT current_version FROM report_heads") == [(3,)]
+    [(_, first_others), (second, second_others)] = f3.calls
+    assert second.parent_run_id == v2_run  # built on v2's investigation, not on v1's
+    assert first_others == second_others == ["inv-impact"]  # F3 keeps the run's impact investigation
+    assert (loop.base / "f6" / loop.payload["request_id"] / "f2.json").is_file()
+
+
 def test_redelivery_after_crash_reuses_checkpoints(loop, agents, monkeypatch):
     f4_pipeline = pytest.importorskip("recommendation_agent.agent.pipeline")
     f3, f4_calls = ScriptedF3(), []

@@ -18,8 +18,11 @@ services:
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
 networks:
+  # Standalone (README "Run with Docker"): join the dummy app project's own observability network,
+  # where prometheus, loki and jaeger run. The integrated root compose.yaml switches this network to
+  # its shared observa_observability through compose.integrated.yaml.
   telemetry:
-    external: false
-    name: ${OBSERVABILITY_NETWORK:-observa_observability}
+    external: true
+    name: ${OBSERVABILITY_NETWORK:-observa-dummy_observability}
 volumes:
   alert-state:

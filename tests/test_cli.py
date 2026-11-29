@@ -1,3 +1,4 @@
+from observa_testkit import repo_root
 import json
 import os
 import subprocess
@@ -9,7 +10,7 @@ from pathlib import Path
 from observa.f5_memory.f6_handoff import FakeReviewService, handoff_for
 from tests.review_server import ReviewServer
 
-FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+FIXTURES = repo_root() / "fixtures"
 
 
 class CliTests(unittest.TestCase):

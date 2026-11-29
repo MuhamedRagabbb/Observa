@@ -13,7 +13,9 @@ docker compose logs -f --tail 20 alerts
 
 Wait for `awaiting_first_sample` in the worker log to become empty before starting a fault experiment. This means F1 has received a fresh sample from each monitored service. Open `reports/index.md` on your host to find the incident and its summary.
 
-The Compose project is called `observa-alerts`. It reaches `prometheus`, `loki` and `jaeger` by service name on the dummy app's external observability network. The default network is `observa-dummy_observability`. Set `OBSERVABILITY_NETWORK` if your dummy app uses a different network name. Only the observability network is required.
+The Compose project is called `observa-alerts`. It reaches `prometheus`, `loki` and `jaeger` by service name on the dummy app's external observability network. The default network is `observa-dummy_observability`, which the dummy app's own Compose project (`observa-dummy`) creates, so start the dummy app first. Set `OBSERVABILITY_NETWORK` if your dummy app uses a different network name. Only the observability network is required. To check the connection, run `docker compose exec alerts python -c "import urllib.request; print(urllib.request.urlopen('http://prometheus:9090/-/ready').status)"`; it prints `200`.
+
+The integrated deployment (`docker compose up` from the repository root, project `observa`) also runs F1, but there the dummy app's telemetry services sit on the root project's own `observa_observability` network. The root `compose.yaml` therefore includes this file together with [`compose.integrated.yaml`](compose.integrated.yaml), which switches the `telemetry` network to `observa_observability`. Standalone runs never read that override, so keep using the commands above for a standalone F1.
 
 SQLite state lives in the `alert-state` volume. Reports are written directly to the bind-mounted `reports/` directory beside the Compose file. Git and Docker build rules exclude generated reports. On Linux, give container UID 10001 write access to this directory. On Windows, Docker Desktop handles file sharing.
 
