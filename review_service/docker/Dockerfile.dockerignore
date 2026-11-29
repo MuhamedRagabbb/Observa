@@ -1,8 +1,8 @@
 **
-!pyproject.toml
-!observa/**/*.py
-!investigation/pyproject.toml
-!investigation/observa_investigation/**/*.py
+!services/f5-memory/pyproject.toml
+!services/f5-memory/observa/**/*.py
+!services/f2-investigation/pyproject.toml
+!services/f2-investigation/observa_investigation/**/*.py
 !f7_reports/pyproject.toml
 !f7_reports/observa_reports/**/*.py
 !f6_hitl/pyproject.toml

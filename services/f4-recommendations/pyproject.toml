@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "observa-recommendations"
+version = "0.1.0"
+description = "OBSERVA Feature 4: evidence-backed remediation recommendations"
+requires-python = ">=3.12"
+dependencies = [
+    "observa-alerts==0.1.0",
+    "observa-incident-memory==0.1.0",
+    # third-party, as in requirements.txt
+    "pydantic>=2,<3",
+    "python-dotenv>=1,<2",
+    "langchain>=1.5,<2",
+    "langchain-openai>=1.1,<2",
+]
+
+[project.optional-dependencies]
+test = ["observa-testkit==0.1.0"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["recommendation_agent*"]
+exclude = ["recommendation_agent.tests*"]

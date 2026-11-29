@@ -13,14 +13,14 @@ cd "$ROOT"
 # Dependency order: leaves first.
 LOCAL=(
   libs/testkit                 # observa-testkit (test helpers)
-  alert-detection-grouping     # observa-alerts            F1
-  us01_logs_agent              # observa-logs-agent        F2 / US01
-  us02_metrics_agent           # observa-metrics-agent     F2 / US02
-  us03_traces_agent            # observa-traces-agent      F2 / US03
-  investigation                # observa-investigation     F2
-  .                            # observa-incident-memory   F5 (root pyproject until Phase 2)
-  correlation_agent            # observa-correlation       F3
-  recommendation_agent         # observa-recommendations   F4
+  services/f1-alerts                          # observa-alerts            F1
+  services/f2-investigation/agents/logs-agent    # observa-logs-agent     F2 / US01
+  services/f2-investigation/agents/metrics-agent # observa-metrics-agent  F2 / US02
+  services/f2-investigation/agents/traces-agent  # observa-traces-agent   F2 / US03
+  services/f2-investigation                   # observa-investigation     F2
+  services/f5-memory                          # observa-incident-memory   F5
+  services/f3-correlation                     # observa-correlation       F3
+  services/f4-recommendations                 # observa-recommendations   F4
   f7_reports                   # observa-reports           F7
   f6_hitl                      # observa-hitl              F6
   review_service               # observa-review-service    F6/F7 host

@@ -160,13 +160,13 @@ def _included_files(root_compose):
 def test_root_compose_includes_the_integrated_file_and_keeps_its_other_includes(root_compose):
     included = _included_files(root_compose)
     assert "review_service/compose.integrated.yaml" in included
-    assert {"dummy-app/docker-compose.yml", "alert-detection-grouping/docker-compose.yml"} <= set(included)
+    assert {"dummy-app/docker-compose.yml", "services/f1-alerts/docker-compose.yml"} <= set(included)
 
 
 # ---- PR #35 review, issue 3: F1's telemetry network, standalone and integrated -------------------------
 
-F1_COMPOSE = "alert-detection-grouping/docker-compose.yml"
-F1_INTEGRATED = "alert-detection-grouping/compose.integrated.yaml"
+F1_COMPOSE = "services/f1-alerts/docker-compose.yml"
+F1_INTEGRATED = "services/f1-alerts/compose.integrated.yaml"
 
 
 def _load(rel):
@@ -210,7 +210,7 @@ def _resolved(*args, cwd):
 
 def test_compose_resolves_f1_to_the_right_network_standalone_and_integrated():
     """What Docker Compose itself makes of both setups with default settings (read-only: config only)."""
-    standalone = _resolved(cwd=REPO / "alert-detection-grouping")
+    standalone = _resolved(cwd=REPO / "services" / "f1-alerts")
     assert standalone["networks"]["telemetry"]["name"] == "observa-dummy_observability"
     assert standalone["networks"]["telemetry"]["external"] is True
     assert "telemetry" in standalone["services"]["alerts"]["networks"]
@@ -286,10 +286,10 @@ def test_reinvestigate_service_runs_f2_with_a_long_enough_lease(integrated):
     assert env["F5_MEMORY_DB"] == "/memory/incident-memory-v3.sqlite3"
     assert env["LOKI_URL"] == "http://loki:3100" and env["PROMETHEUS_URL"] == "http://prometheus:9090"
     assert "--events reinvestigation" in " ".join(service["entrypoint"] + service.get("command", []))
-    assert "../investigation/.env" in _env_files(service)
+    assert "../services/f2-investigation/.env" in _env_files(service)
     # F3 reads GROQ_API_KEY (unset by the entrypoint) or this file, so it must be mounted like `investigate`
-    [f3_env] = [v for v in service["volumes"] if isinstance(v, dict) and v["target"] == "/app/correlation_agent/.env"]
-    assert f3_env["source"] == "../correlation_agent/.env" and f3_env["type"] == "bind"
+    [f3_env] = [v for v in service["volumes"] if isinstance(v, dict) and v["target"] == "/app/services/f3-correlation/correlation_agent/.env"]
+    assert f3_env["source"] == "../services/f3-correlation/correlation_agent/.env" and f3_env["type"] == "bind"
     assert f3_env["read_only"] is True and f3_env["bind"]["create_host_path"] is False
     assert set(service["networks"]) == {"default", "telemetry"}
     mounts = _mounts(service)
@@ -332,9 +332,9 @@ def test_agents_image_extends_the_agents_base_and_runs_unprivileged():
 
 def test_review_image_carries_the_stdlib_only_f5_package():
     dockerfile = (SERVICE / "docker" / "Dockerfile").read_text(encoding="utf-8")
-    assert "COPY observa/ observa/" in dockerfile
+    assert "COPY services/f5-memory/observa/ services/f5-memory/observa/" in dockerfile
     ignore = (SERVICE / "docker" / "Dockerfile.dockerignore").read_text(encoding="utf-8")
-    assert "!observa/**/*.py" in ignore
+    assert "!services/f5-memory/observa/**/*.py" in ignore
 
 
 def test_readme_documents_the_integrated_run():

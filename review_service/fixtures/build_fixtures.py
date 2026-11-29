@@ -6,8 +6,8 @@ synthetic but follow the producers' formats. Every object is validated with the
 F7 inbound models before it is written, and the output is deterministic.
 
     python review_service/fixtures/build_fixtures.py \
-        --f1-incident <alert-detection-grouping/reports/INC-.../incident.json> \
-        --f2-investigation <correlation_agent/runs/INC-.../f2/investigation.initial.json> \
+        --f1-incident <services/f1-alerts/reports/INC-.../incident.json> \
+        --f2-investigation <services/f3-correlation/correlation_agent/runs/INC-.../f2/investigation.initial.json> \
         --f3-correlation <F3 public output.json of that run> \
         --f3-failed <F3 failed_contract_result JSON for that incident>
 """
@@ -268,7 +268,7 @@ def main() -> None:
         ("f1", "incident_bad_deployment"): (F1Output, bd["f1"]),
         ("f2", "investigation_payments"): (InvestigationResult, p["investigation"]),
         ("f2", "investigation_partial"): (InvestigationResult, json.loads(
-            (REPO / "investigation/fixtures/investigation_result_partial.json").read_text(encoding="utf-8"))),
+            (REPO / "services/f2-investigation/fixtures/investigation_result_partial.json").read_text(encoding="utf-8"))),
         ("f2", "investigation_db_exhaustion"): (InvestigationResult, db["f2"]),
         ("f2", "investigation_bad_deployment"): (InvestigationResult, bd["f2"]),
         ("f3", "correlation_payments_completed"): (CorrelationResultIn, p["correlation"]),

@@ -19,13 +19,13 @@ from observa_testkit import repo_root
 # distribution, import name, folder (relative to the repo root) that must hold the imported module,
 # local OBSERVA distributions it must declare.
 PACKAGES = [
-    ("observa-alerts", "observa_alerts", "alert-detection-grouping/observa_alerts", set()),
-    ("observa-logs-agent", "logs_agent", "us01_logs_agent/logs_agent", {"observa-alerts"}),
-    ("observa-metrics-agent", "metrics_agent", "us02_metrics_agent/metrics_agent", {"observa-alerts"}),
-    ("observa-traces-agent", "traces_agent", "us03_traces_agent/traces_agent", {"observa-alerts"}),
-    ("observa-correlation", "correlation_agent", "correlation_agent",
+    ("observa-alerts", "observa_alerts", "services/f1-alerts/observa_alerts", set()),
+    ("observa-logs-agent", "logs_agent", "services/f2-investigation/agents/logs-agent/logs_agent", {"observa-alerts"}),
+    ("observa-metrics-agent", "metrics_agent", "services/f2-investigation/agents/metrics-agent/metrics_agent", {"observa-alerts"}),
+    ("observa-traces-agent", "traces_agent", "services/f2-investigation/agents/traces-agent/traces_agent", {"observa-alerts"}),
+    ("observa-correlation", "correlation_agent", "services/f3-correlation/correlation_agent",
      {"observa-alerts", "observa-investigation", "observa-incident-memory"}),
-    ("observa-recommendations", "recommendation_agent", "recommendation_agent",
+    ("observa-recommendations", "recommendation_agent", "services/f4-recommendations/recommendation_agent",
      {"observa-alerts", "observa-incident-memory"}),
 ]
 IDS = [p[0] for p in PACKAGES]

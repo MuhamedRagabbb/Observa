@@ -3,15 +3,15 @@ include:
   - dummy-app/docker-compose.yml
   # F1's own file joins the standalone dummy app's network; the override moves it onto this project's.
   - path:
-      - alert-detection-grouping/docker-compose.yml
-      - alert-detection-grouping/compose.integrated.yaml
+      - services/f1-alerts/docker-compose.yml
+      - services/f1-alerts/compose.integrated.yaml
   - review_service/compose.integrated.yaml
 services:
   memory-init:
     image: observa-agents:local
     build:
       context: .
-      dockerfile: correlation_agent/docker/Dockerfile
+      dockerfile: services/f3-correlation/correlation_agent/docker/Dockerfile
     network_mode: none
     restart: "no"
     entrypoint:
@@ -36,8 +36,8 @@ services:
     image: observa-agents:local
     build:
       context: .
-      dockerfile: correlation_agent/docker/Dockerfile
-    env_file: ./investigation/.env
+      dockerfile: services/f3-correlation/correlation_agent/docker/Dockerfile
+    env_file: ./services/f2-investigation/.env
     entrypoint:
       - /bin/sh
       - -ec
@@ -52,19 +52,19 @@ services:
       - investigate
     volumes:
       - type: bind
-        source: ./correlation_agent/.env
-        target: /app/correlation_agent/.env
+        source: ./services/f3-correlation/correlation_agent/.env
+        target: /app/services/f3-correlation/correlation_agent/.env
         read_only: true
         bind:
           create_host_path: false
       - type: bind
-        source: ./alert-detection-grouping/reports
+        source: ./services/f1-alerts/reports
         target: /reports
         read_only: true
         bind:
           create_host_path: false
       - ./data:/memory:ro
-      - ./correlation_agent/runs:/runs
+      - ./services/f3-correlation/correlation_agent/runs:/runs
   recommend:
     depends_on:
       investigate:
@@ -74,17 +74,17 @@ services:
     image: observa-agents:local
     build:
       context: .
-      dockerfile: correlation_agent/docker/Dockerfile
+      dockerfile: services/f3-correlation/correlation_agent/docker/Dockerfile
     init: true
     restart: unless-stopped
-    env_file: ./investigation/.env
+    env_file: ./services/f2-investigation/.env
     environment:
       OBSERVA_MEMORY_DB: /memory/incident-memory-v3.sqlite3
       F4_USE_LLM: ${F4_USE_LLM:-1}
     entrypoint: [python, -m, recommendation_agent.docker.watch]
     volumes:
-      - ./alert-detection-grouping/reports:/reports:ro
-      - ./correlation_agent/runs:/runs
+      - ./services/f1-alerts/reports:/reports:ro
+      - ./services/f3-correlation/correlation_agent/runs:/runs
       - ./data:/memory:ro
 networks:
   telemetry:

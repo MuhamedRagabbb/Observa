@@ -1,0 +1,23 @@
+**
+!services/f1-alerts/observa_alerts/**/*.py
+!services/f2-investigation/requirements.txt
+!services/f2-investigation/pyproject.toml
+!services/f2-investigation/observa_investigation/**/*.py
+!services/f2-investigation/agents/logs-agent/logs_agent/*.py
+!services/f2-investigation/agents/metrics-agent/metrics_agent/*.py
+!services/f2-investigation/agents/traces-agent/traces_agent/*.py
+!services/f5-memory/observa/__init__.py
+!services/f5-memory/observa/f5_memory/*.py
+!services/f3-correlation/requirements.txt
+!services/f3-correlation/correlation_agent/*.py
+!services/f3-correlation/correlation_agent/agent/*.py
+!services/f3-correlation/correlation_agent/reporting/*.py
+!services/f3-correlation/correlation_agent/docker/*.py
+
+# Runtime configuration is supplied by Compose.
+**/.env
+**/.env.*
+!services/f4-recommendations/recommendation_agent/*.py
+!services/f4-recommendations/recommendation_agent/agent/*.py
+!services/f4-recommendations/recommendation_agent/docker/*.py
+!services/f4-recommendations/requirements.txt

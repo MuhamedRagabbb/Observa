@@ -77,7 +77,7 @@ services:
     env_file:
       - path: .env
         required: true
-      - path: ../investigation/.env
+      - path: ../services/f2-investigation/.env
         required: true
     environment:
       <<: *review-env
@@ -103,18 +103,18 @@ services:
     volumes:
       - *review-data
       - type: bind
-        source: ../alert-detection-grouping/reports
+        source: ../services/f1-alerts/reports
         target: /reports
         read_only: true
         bind:
           create_host_path: false
       - type: bind  # F3 reads its key from this file when GROQ_API_KEY is unset (as in `investigate`)
-        source: ../correlation_agent/.env
-        target: /app/correlation_agent/.env
+        source: ../services/f3-correlation/correlation_agent/.env
+        target: /app/services/f3-correlation/correlation_agent/.env
         read_only: true
         bind:
           create_host_path: false
-      - ../correlation_agent/runs:/runs
+      - ../services/f3-correlation/correlation_agent/runs:/runs
       - ../data:/memory:ro
     depends_on:
       memory-init:
@@ -130,12 +130,12 @@ services:
     command: ["python", "-m", "observa_review_service.ingest", "--loop", "--reports-dir", "/reports", "--runs-dir", "/runs"]
     volumes:
       - type: bind
-        source: ../alert-detection-grouping/reports
+        source: ../services/f1-alerts/reports
         target: /reports
         read_only: true
         bind:
           create_host_path: false
-      - ../correlation_agent/runs:/runs
+      - ../services/f3-correlation/correlation_agent/runs:/runs
     depends_on:
       review:
         condition: service_healthy

@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: python -m pip install -e libs/testkit  # test helper (repo_root) used by the F5 tests
-      - run: python -m unittest discover -s tests -v
+      - run: python -m pip install -e libs/testkit -e services/f5-memory  # F5 + its test helper (repo_root)
+      - run: python -m unittest discover -s services/f5-memory/tests -t services/f5-memory -v  # from the root: seed-demo reads fixtures/
       - run: python -m observa.f5_memory seed-demo
       - run: python -m observa.f5_memory search "connection pool timeout" --service orders-service
