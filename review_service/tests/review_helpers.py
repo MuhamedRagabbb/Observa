@@ -27,6 +27,8 @@ REVIEWERS = [
      "token_sha256": sha("alice-token")},
     {"reviewer_id": "rev-bob", "display_name": "Bob (SRE)", "roles": ["reviewer"], "token_sha256": sha("bob-token")},
     {"reviewer_id": "view-vic", "display_name": "Vic (viewer)", "roles": ["viewer"], "token_sha256": sha("vic-token")},
+    {"reviewer_id": "svc-f5-memory", "display_name": "F5 memory adapter (read-only)", "roles": ["viewer"],
+     "token_sha256": sha("f5-viewer-token")},
 ]
 SERVICE_TOKEN = "service-token"
 

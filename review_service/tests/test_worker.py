@@ -134,3 +134,15 @@ def test_worker_closes_the_loop_with_the_mock_f2(db_url, engine, publish, tmp_pa
     assert cycles[(other.report_id, 1)] == "revision_failed"
     assert [s for s, _ in failures] == ["completed", "failed"] and "no revised" in failures[1][1]
     assert "pending 0" in capsys.readouterr().out
+
+
+def test_f5_setting_wires_the_f5_sink_into_the_relay(engine, tmp_path, approved, monkeypatch):
+    from observa_review_service.worker import build_relay
+    monkeypatch.chdir(tmp_path)
+    settings = Settings(MEMORY_SINK="f5", F5_VIEWER_TOKEN="t", F5_MEMORY_DB=str(tmp_path / "m.sqlite3"),
+                        REVIEW_SERVICE_URL="http://127.0.0.1:1", MEMORY_SINK_DIR=str(tmp_path / "memory"))
+    build_relay(settings, engine).run_once()
+    with engine.connect() as conn:  # F5 was called and its outage is retryable: pending with a backoff
+        status, attempts, error = conn.execute(text("SELECT status, attempts, last_error FROM outbox_events")).one()
+    assert (status, attempts) == ("pending", 1) and "unreachable" in error
+    assert not (tmp_path / "memory").exists()  # the file stand-in was not used

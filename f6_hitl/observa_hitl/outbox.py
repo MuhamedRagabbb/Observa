@@ -80,17 +80,26 @@ class Outbox:
                           operation_id=op, details={"status": status})
 
 
+class PermanentFailure(Exception):
+    """Raised by a handler when retrying cannot help; the event goes straight to `failed`."""
+
+
 class _StaleClaim(Exception):
     """Our lease was reclaimed by another worker; our outcome must not be recorded."""
 
 
 class Relay:
     def __init__(self, engine: Engine, handlers: dict[str, Handler], *, max_attempts: int = 8,
-                 clock: Callable[[], datetime] = _now, lease_seconds: int = 60, batch: int = 20):
+                 clock: Callable[[], datetime] = _now, lease_seconds: int = 60, batch: int = 20,
+                 event_types: frozenset[str] | None = None):
         unknown = set(handlers) - set(EVENT_TYPES)
         if unknown:
             raise ValueError(f"handlers for unknown event types: {sorted(unknown)}")
+        if event_types is not None and set(event_types) - set(handlers):
+            raise ValueError(f"event_types without a handler: {sorted(set(event_types) - set(handlers))}")
         self._engine, self._handlers = engine, dict(handlers)
+        # None = every event type this relay has a handler for
+        self._event_types = set(self._handlers) if event_types is None else set(event_types)
         self._max_attempts, self._clock = max_attempts, clock
         self._lease, self._batch = timedelta(seconds=lease_seconds), batch
 
@@ -107,7 +116,7 @@ class Relay:
         with self._engine.begin() as conn:
             rows = conn.execute(select(outbox_events).where(
                 outbox_events.c.status == "pending",
-                outbox_events.c.event_type.in_(self._handlers),
+                outbox_events.c.event_type.in_(self._event_types),
                 outbox_events.c.next_attempt_at <= due,
                 or_(outbox_events.c.claimed_until.is_(None), outbox_events.c.claimed_until <= due),
             ).order_by(outbox_events.c.next_attempt_at, outbox_events.c.event_id).limit(self._batch)).all()
@@ -139,12 +148,14 @@ class Relay:
                     step(conn)  # fails -> the acknowledgement rolls back with it
         except _StaleClaim:
             return
+        except PermanentFailure as exc:
+            self._record_failure(event, f"{type(exc).__name__}: {exc}"[:1000], terminal=True)
         except Exception as exc:  # noqa: BLE001 - every delivery failure is recorded and retried
             self._record_failure(event, f"{type(exc).__name__}: {exc}"[:1000])
 
-    def _record_failure(self, event: dict, error: str) -> None:
+    def _record_failure(self, event: dict, error: str, terminal: bool = False) -> None:
         attempt = event["attempt"]
-        terminal = attempt >= self._max_attempts
+        terminal = terminal or attempt >= self._max_attempts
         values = {"last_error": error, "claimed_until": None}
         if terminal:
             values["status"] = "failed"

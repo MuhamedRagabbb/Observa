@@ -1,0 +1,144 @@
+# OBSERVA review service wired into the root compose project (included by ../compose.yaml).
+#
+# Adds the review UI/API, the F5 memory worker, the F2 re-investigation worker and the run-folder ingest watcher
+# to the `observa` project. Prerequisites and commands: review_service/README.md, "Integrated run (root compose)".
+# Secrets (SESSION_SECRET, SERVICE_TOKEN, F5_VIEWER_TOKEN, the Groq key) come from the env files, never from here.
+# Paths are relative to this file. Port 8095 is shared with review_service/compose.yaml: run one of them at a time.
+x-review: &review
+  build:
+    context: ..
+    dockerfile: review_service/docker/Dockerfile
+  image: observa-review-service:local
+  env_file:
+    - path: .env
+      required: true
+  environment: &review-env
+    # Container paths always win over .env, so a local .env written for `uvicorn` on the host still works here.
+    DATABASE_URL: sqlite:////data/review.sqlite3
+    MEMORY_SINK_DIR: /data/memory
+    REVIEWERS_FILE: /run/config/reviewers.json
+    REVIEW_SERVICE_URL: http://review:8000
+    F5_MEMORY_DB: /memory/incident-memory-v3.sqlite3
+  restart: unless-stopped
+  init: true
+
+x-review-data: &review-data
+  type: volume
+  source: review-data
+  target: /data
+
+services:
+  review:
+    <<: *review
+    command: ["sh", "-c", "python -m observa_review_service.migrate && exec uvicorn observa_review_service.app:create_app --factory --host 0.0.0.0 --port 8000"]
+    ports:
+      - "127.0.0.1:8095:8000"
+    volumes:
+      - *review-data
+      - type: bind
+        source: ./reviewers.json
+        target: /run/config/reviewers.json
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ui/login', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+
+  # The only writer of the F5 database. It posts approved decisions to F5 and reads F5 over the review API (F5_VIEWER_TOKEN).
+  review-worker:
+    <<: *review
+    command: ["python", "-m", "observa_review_service.worker", "--loop", "--interval", "2", "--events", "memory,interpret"]
+    environment:
+      <<: *review-env
+      MEMORY_SINK: f5
+    volumes:
+      - *review-data
+      - type: bind
+        source: ../data
+        target: /memory
+        bind:
+          create_host_path: false
+    depends_on:
+      memory-init:
+        condition: service_completed_successfully
+      review:
+        condition: service_healthy
+
+  # Runs F2 (and F3/F4 through it) for reviewer follow-ups. Same LLM key handling as `investigate`.
+  review-reinvestigate:
+    image: observa-review-agents:local
+    build:
+      context: ..
+      dockerfile: review_service/docker/Dockerfile.agents
+    env_file:
+      - path: .env
+        required: true
+      - path: ../investigation/.env
+        required: true
+    environment:
+      <<: *review-env
+      REINVESTIGATOR: f2
+      REINVESTIGATION_LEASE_SECONDS: "1800"  # the worker refuses anything below 1320
+      OBSERVA_MEMORY_DB: /memory/incident-memory-v3.sqlite3
+      LOKI_URL: http://loki:3100
+      PROMETHEUS_URL: http://prometheus:9090
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        # F2 accepts LLM_API_KEY. F3 reads its own mounted file when GROQ_API_KEY is unset.
+        if [ -n "$${GROQ_API_KEY:-}" ]; then
+          export LLM_API_KEY="$$GROQ_API_KEY"
+          unset GROQ_API_KEY XAI_API_KEY
+        fi
+        export LLM_MODEL="$${LLM_MODEL:-openai/gpt-oss-120b}"
+        exec python -m observa_review_service.worker "$$@"
+      - review-reinvestigate
+    command: ["--loop", "--interval", "2", "--events", "reinvestigation"]
+    networks: [default, telemetry]
+    volumes:
+      - *review-data
+      - type: bind
+        source: ../alert-detection-grouping/reports
+        target: /reports
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind  # F3 reads its key from this file when GROQ_API_KEY is unset (as in `investigate`)
+        source: ../correlation_agent/.env
+        target: /app/correlation_agent/.env
+        read_only: true
+        bind:
+          create_host_path: false
+      - ../correlation_agent/runs:/runs
+      - ../data:/memory:ro
+    depends_on:
+      memory-init:
+        condition: service_completed_successfully
+      review:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+
+  # Posts finished F1-F4 run folders to the review API. Keeps its own state files under /runs.
+  review-ingest:
+    <<: *review
+    command: ["python", "-m", "observa_review_service.ingest", "--loop", "--reports-dir", "/reports", "--runs-dir", "/runs"]
+    volumes:
+      - type: bind
+        source: ../alert-detection-grouping/reports
+        target: /reports
+        read_only: true
+        bind:
+          create_host_path: false
+      - ../correlation_agent/runs:/runs
+    depends_on:
+      review:
+        condition: service_healthy
+
+volumes:
+  review-data: {}

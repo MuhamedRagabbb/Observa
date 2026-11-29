@@ -6,7 +6,8 @@ from sqlalchemy import text
 
 from observa_hitl.contracts import DecisionCommand
 from observa_hitl.errors import F6Error
-from observa_hitl.outbox import MEMORY_EVENT, Outbox, Relay, backoff_seconds, memory_handler
+from observa_hitl.outbox import (INTERPRET_EVENT, MEMORY_EVENT, Outbox, PermanentFailure, Relay, backoff_seconds,
+                                  memory_handler)
 from observa_hitl.projections import memory_sync_status, review_status
 from observa_review_service.mocks.memory_sink import FakeMemorySink
 
@@ -180,6 +181,39 @@ def test_only_approved_versions_reach_memory(engine, uow, clock, gate, publish, 
     with engine.connect() as conn:  # the change request waits for its own handler (Task 5.2)
         rows = conn.execute(text("SELECT event_type, status, attempts FROM outbox_events")).all()
     assert [tuple(r) for r in rows] == [("feedback.interpret.v1", "pending", 0)]
+
+
+def test_permanent_failure_is_terminal_on_first_attempt(engine, uow, clock, approved):
+    def handler(payload):
+        raise PermanentFailure("NOT_AUTHORIZED: token rejected")
+
+    Relay(engine, {MEMORY_EVENT: handler}, max_attempts=8, clock=clock).run_once()
+    row = event_row(engine, approved.decision_id)
+    assert row.status == "failed" and row.attempts == 1 and row.claimed_until is None
+    assert row.last_error.startswith("PermanentFailure: NOT_AUTHORIZED")
+    clock.advance(1000)
+    assert Relay(engine, {MEMORY_EVENT: handler}, max_attempts=8, clock=clock).run_once() == 0
+
+
+def test_relay_claims_only_its_event_types(engine, uow, clock, gate, publish, alice):
+    approved_decision = gate.submit(uow, alice, approve(publish("payments_v1"))).decision
+    gate.submit(uow, alice, changes(publish("db_exhaustion")))  # enqueues an interpret event
+    sink, seen = FakeMemorySink(), []
+    relay = Relay(engine, {MEMORY_EVENT: memory_handler(sink), INTERPRET_EVENT: lambda p: seen.append(p)},
+                  clock=clock, event_types=frozenset({MEMORY_EVENT}))
+    assert relay.run_once() == 1
+    assert list(sink.records) == [approved_decision.decision_id] and seen == []
+    with engine.connect() as conn:
+        rows = conn.execute(text("SELECT event_type, status, attempts FROM outbox_events "
+                                 "WHERE event_type = :t"), {"t": INTERPRET_EVENT}).all()
+    assert [tuple(r) for r in rows] == [(INTERPRET_EVENT, "pending", 0)]
+
+
+def test_relay_rejects_event_types_without_a_handler(engine, clock):
+    with pytest.raises(ValueError) as caught:
+        Relay(engine, {MEMORY_EVENT: lambda p: None}, clock=clock,
+              event_types=frozenset({MEMORY_EVENT, INTERPRET_EVENT}))
+    assert INTERPRET_EVENT in str(caught.value)
 
 
 def test_enqueue_is_idempotent_on_type_and_dedupe_key(engine, uow, clock):

@@ -1,4 +1,6 @@
 **
+!pyproject.toml
+!observa/**/*.py
 !investigation/pyproject.toml
 !investigation/observa_investigation/**/*.py
 !f7_reports/pyproject.toml

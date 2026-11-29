@@ -2,6 +2,7 @@ name: observa
 include:
   - dummy-app/docker-compose.yml
   - alert-detection-grouping/docker-compose.yml
+  - review_service/compose.integrated.yaml
 services:
   memory-init:
     image: observa-agents:local

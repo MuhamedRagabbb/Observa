@@ -126,6 +126,7 @@ class RecommendationResultIn(_Strict):
     ranked_recommendation_ids: list[str]
     top_recommendation_id: str | None
     status: Literal["completed", "partial", "inconclusive", "failed"]
+    error: ErrorEnvelope | None = None
 
     @model_validator(mode="after")
     def _ranking(self):
@@ -135,6 +136,8 @@ class RecommendationResultIn(_Strict):
             raise ValueError("ranked_recommendation_ids must be unique ids of recommendation_options")
         if self.top_recommendation_id is not None and (not ranked or ranked[0] != self.top_recommendation_id):
             raise ValueError("top_recommendation_id must be null or the first ranked recommendation")
+        if (self.status == "failed") != (self.error is not None):
+            raise ValueError("error is required when status is failed, and only then")
         return self
 
 

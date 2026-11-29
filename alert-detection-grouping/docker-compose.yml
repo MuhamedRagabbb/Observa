@@ -19,7 +19,7 @@ services:
     cap_drop: [ALL]
 networks:
   telemetry:
-    external: true
-    name: ${OBSERVABILITY_NETWORK:-observa-dummy_observability}
+    external: false
+    name: ${OBSERVABILITY_NETWORK:-observa_observability}
 volumes:
   alert-state:

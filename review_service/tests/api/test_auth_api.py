@@ -57,6 +57,48 @@ def test_read_api_requires_a_viewer_when_reviewers_are_configured(http, publish)
     assert http.get(f"/api/v1/reports/{record.report_id}", headers=bearer("vic-token")).status_code == 200
 
 
+def _open_cycle(engine, record):
+    from observa_hitl.gate import ReviewGate
+    from observa_review_service.db import unit_of_work
+    with unit_of_work(engine) as conn:
+        ReviewGate().open(conn, record.report_id, record.version)
+
+
+def test_report_reads_require_viewer_when_reviewers_configured(http, publish):
+    record = publish("payments_v1")
+    rid = record.report_id
+    paths = ["/api/v1/reports", f"/api/v1/reports/{rid}", f"/api/v1/reports/{rid}/versions",
+             f"/api/v1/reports/{rid}/versions/1", f"/api/v1/reports/{rid}/versions/1/report.md"]
+    for path in paths:
+        response = http.get(path)
+        assert response.status_code == 401, path
+        assert response.json()["code"] == "NOT_AUTHORIZED"
+        assert response.headers["www-authenticate"] == "Bearer"
+        assert http.get(path, headers=bearer("wrong")).status_code == 401, path
+        assert http.get(path, headers=bearer("f5-viewer-token")).status_code == 200, path
+
+
+def test_f5_viewer_token_reads_version_and_review(http, publish, engine):
+    record = publish("payments_v1")
+    _open_cycle(engine, record)
+    headers = bearer("f5-viewer-token")
+    version = http.get(f"/api/v1/reports/{record.report_id}/versions/1", headers=headers)
+    review = http.get(f"/api/v1/reports/{record.report_id}/review", headers=headers)
+    assert version.status_code == 200 and version.json()["report_version"]["version"] == 1
+    assert review.status_code == 200
+    assert http.get(f"/api/v1/reports/{record.report_id}/review").status_code == 401
+
+
+def test_f5_viewer_cannot_decide(http, publish, engine):
+    record = publish("payments_v1")
+    _open_cycle(engine, record)
+    response = http.post(f"/api/v1/reports/{record.report_id}/versions/1/decisions",
+                         json={"decision": "approve", "feedback": None},
+                         headers={**bearer("f5-viewer-token"), "Idempotency-Key": "f5-k1"})
+    assert response.status_code == 403
+    assert response.json()["code"] == "NOT_AUTHORIZED"
+
+
 def test_ui_login_sets_signed_session_and_logout_needs_csrf(http):
     assert http.get("/ui", follow_redirects=False).status_code == 303  # not signed in -> login page
     page = http.get("/ui/login")

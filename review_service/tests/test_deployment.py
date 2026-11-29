@@ -62,7 +62,7 @@ def test_env_example_documents_every_setting_without_real_values():
     example = (SERVICE / ".env.example").read_text(encoding="utf-8")
     keys = dict(re.findall(r"^([A-Z_][A-Z0-9_]*)=(.*)$", example, flags=re.MULTILINE))
     assert set(keys) == set(Settings.model_fields)
-    for secret in ("GROQ_API_KEY", "SESSION_SECRET", "SERVICE_TOKEN_SHA256"):
+    for secret in ("GROQ_API_KEY", "SESSION_SECRET", "SERVICE_TOKEN_SHA256", "SERVICE_TOKEN"):
         assert keys[secret] == "", secret  # placeholders only
     assert keys["INTERPRETER"] == "fake"
 
@@ -108,4 +108,169 @@ def test_readme_covers_running_tokens_worker_and_tests():
     for must in ("docker compose -f review_service/compose.yaml up", "python -m observa_review_service.seed",
                  "python -m observa_review_service.worker --loop", "reviewers.json", "hashlib.sha256",
                  "--rootdir", ".env.example", "INTERPRETER=groq", "http://127.0.0.1:8095/ui"):
+        assert must in readme, must
+
+
+# --- integrated run: root compose + compose.integrated.yaml + the agents image -------------------------------
+
+INTEGRATED = {"review", "review-worker", "review-reinvestigate", "review-ingest"}
+
+
+@pytest.fixture(scope="module")
+def integrated():
+    return yaml.safe_load((SERVICE / "compose.integrated.yaml").read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="module")
+def root_compose():
+    return yaml.safe_load((REPO / "compose.yaml").read_text(encoding="utf-8"))
+
+
+def _mounts(service):
+    """Every volume of a service as {target: read_only}, for both the short and the long syntax."""
+    result = {}
+    for volume in service.get("volumes", []):
+        if isinstance(volume, str):
+            parts = volume.split(":")
+            result[parts[1]] = len(parts) > 2 and parts[2] == "ro"
+        else:
+            result[volume["target"]] = bool(volume.get("read_only"))
+    return result
+
+
+def _env(service):
+    env = service.get("environment", {})
+    return dict(item.split("=", 1) for item in env) if isinstance(env, list) else dict(env)
+
+
+def _env_files(service):
+    return [e if isinstance(e, str) else e["path"] for e in service.get("env_file", [])]
+
+
+def test_root_compose_includes_the_integrated_file_and_keeps_its_other_includes(root_compose):
+    assert "review_service/compose.integrated.yaml" in root_compose["include"]
+    assert {"dummy-app/docker-compose.yml", "alert-detection-grouping/docker-compose.yml"} <= set(root_compose["include"])
+
+
+def test_integrated_file_defines_the_four_review_services(integrated):
+    assert set(integrated["services"]) == INTEGRATED
+    assert "name" not in integrated  # the including project names it (observa), so the volume is observa_review-data
+
+
+def test_only_the_review_ui_publishes_a_port_and_only_on_loopback(integrated):
+    assert integrated["services"]["review"]["ports"] == ["127.0.0.1:8095:8000"]
+    for name in INTEGRATED - {"review"}:
+        assert "ports" not in integrated["services"][name], name
+
+
+def test_no_service_uses_host_networking(integrated, root_compose):
+    for compose in (integrated, root_compose):
+        for name, service in compose["services"].items():
+            assert service.get("network_mode") != "host", name
+
+
+def test_images_and_build_contexts(integrated):
+    services = integrated["services"]
+    for name in ("review", "review-worker", "review-ingest"):
+        assert services[name]["image"] == "observa-review-service:local", name
+        assert services[name]["build"] == {"context": "..", "dockerfile": "review_service/docker/Dockerfile"}, name
+    reinvestigate = services["review-reinvestigate"]
+    assert reinvestigate["image"] == "observa-review-agents:local"
+    assert reinvestigate["build"] == {"context": "..", "dockerfile": "review_service/docker/Dockerfile.agents"}
+
+
+def test_review_data_volume_is_shared_by_the_database_users(integrated):
+    assert "review-data" in integrated["volumes"]
+    for name in ("review", "review-worker", "review-reinvestigate"):
+        assert {"type": "volume", "source": "review-data", "target": "/data"} in integrated["services"][name]["volumes"], name
+    assert _env(integrated["services"]["review"])["DATABASE_URL"] == "sqlite:////data/review.sqlite3"
+
+
+def test_review_worker_is_the_only_writer_of_the_f5_memory(integrated, root_compose):
+    services = integrated["services"]
+    for name, service in services.items():
+        mounts = _mounts(service)
+        if name == "review-worker":
+            assert mounts["/memory"] is False  # read-write
+        elif "/memory" in mounts:
+            assert mounts["/memory"] is True, name  # everybody else is read-only
+    assert _mounts(services["review-reinvestigate"])["/memory"] is True
+    for name in ("investigate", "recommend"):
+        assert _mounts(root_compose["services"][name])["/memory"] is True, name  # unchanged by this feature
+    worker = services["review-worker"]
+    assert _env(worker)["MEMORY_SINK"] == "f5"
+    assert _env(worker)["F5_MEMORY_DB"] == "/memory/incident-memory-v3.sqlite3"
+    assert _env(worker)["REVIEW_SERVICE_URL"] == "http://review:8000"
+    command = " ".join(worker["command"])
+    assert "--events memory,interpret" in command and "--loop" in command
+    assert worker["depends_on"]["memory-init"]["condition"] == "service_completed_successfully"
+    assert worker["depends_on"]["review"]["condition"] == "service_healthy"
+
+
+def test_reinvestigate_service_runs_f2_with_a_long_enough_lease(integrated):
+    service = integrated["services"]["review-reinvestigate"]
+    env = _env(service)
+    assert env["REINVESTIGATOR"] == "f2"
+    assert int(env["REINVESTIGATION_LEASE_SECONDS"]) >= 1800
+    assert env["OBSERVA_MEMORY_DB"] == "/memory/incident-memory-v3.sqlite3"
+    assert env["F5_MEMORY_DB"] == "/memory/incident-memory-v3.sqlite3"
+    assert env["LOKI_URL"] == "http://loki:3100" and env["PROMETHEUS_URL"] == "http://prometheus:9090"
+    assert "--events reinvestigation" in " ".join(service["entrypoint"] + service.get("command", []))
+    assert "../investigation/.env" in _env_files(service)
+    # F3 reads GROQ_API_KEY (unset by the entrypoint) or this file, so it must be mounted like `investigate`
+    [f3_env] = [v for v in service["volumes"] if isinstance(v, dict) and v["target"] == "/app/correlation_agent/.env"]
+    assert f3_env["source"] == "../correlation_agent/.env" and f3_env["type"] == "bind"
+    assert f3_env["read_only"] is True and f3_env["bind"]["create_host_path"] is False
+    assert set(service["networks"]) == {"default", "telemetry"}
+    mounts = _mounts(service)
+    assert mounts["/reports"] is True and mounts["/runs"] is False and mounts["/memory"] is True
+    assert service["depends_on"]["memory-init"]["condition"] == "service_completed_successfully"
+    assert service["depends_on"]["review"]["condition"] == "service_healthy"
+
+
+def test_ingest_service_watches_reports_and_runs(integrated):
+    service = integrated["services"]["review-ingest"]
+    command = " ".join(service["command"])
+    assert "observa_review_service.ingest --loop" in command
+    assert "--reports-dir /reports" in command and "--runs-dir /runs" in command
+    mounts = _mounts(service)
+    assert mounts["/reports"] is True and mounts["/runs"] is False
+    assert _env(service)["REVIEW_SERVICE_URL"] == "http://review:8000"
+    assert service["depends_on"]["review"]["condition"] == "service_healthy"
+
+
+def test_integrated_services_keep_secrets_in_env_files(integrated):
+    for name, service in integrated["services"].items():
+        env = _env(service)
+        for secret in ("F5_VIEWER_TOKEN", "SERVICE_TOKEN", "SERVICE_TOKEN_SHA256", "GROQ_API_KEY", "SESSION_SECRET",
+                       "LLM_API_KEY"):
+            assert secret not in env, (name, secret)
+        assert ".env" in _env_files(service), name
+
+
+def test_agents_image_extends_the_agents_base_and_runs_unprivileged():
+    dockerfile = (SERVICE / "docker" / "Dockerfile.agents").read_text(encoding="utf-8")
+    assert [l for l in dockerfile.splitlines() if l.startswith("FROM ")] == ["FROM observa-agents:local"]
+    for needle in ("f6_hitl", "f7_reports", "review_service", "requirements.lock", "--no-deps", "pip check", "USER "):
+        assert needle in dockerfile, needle
+    for name in ("GROQ_API_KEY", "SESSION_SECRET", "SERVICE_TOKEN", "reviewers.json"):
+        assert name not in dockerfile, name
+    ignore = (SERVICE / "docker" / "Dockerfile.agents.dockerignore").read_text(encoding="utf-8")
+    for pattern in ("**/.env", "**/reviewers.json", "**/data", "**/*.sqlite3"):
+        assert pattern in ignore, pattern
+
+
+def test_review_image_carries_the_stdlib_only_f5_package():
+    dockerfile = (SERVICE / "docker" / "Dockerfile").read_text(encoding="utf-8")
+    assert "COPY observa/ observa/" in dockerfile
+    ignore = (SERVICE / "docker" / "Dockerfile.dockerignore").read_text(encoding="utf-8")
+    assert "!observa/**/*.py" in ignore
+
+
+def test_readme_documents_the_integrated_run():
+    readme = (SERVICE / "README.md").read_text(encoding="utf-8")
+    for must in ("Integrated run (root compose)", "docker compose -f review_service/compose.yaml down",
+                 "svc-f5-memory", "F5_VIEWER_TOKEN", "SERVICE_TOKEN", "WARNING", "dummy-app",
+                 "networks.telemetry conflicts", "chown -R 10001", "jiter", "smoke test",
+                 "docker compose up --build -d review review-worker review-reinvestigate review-ingest"):
         assert must in readme, must
