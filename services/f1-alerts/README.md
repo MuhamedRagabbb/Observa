@@ -4,7 +4,7 @@ F1 reads metrics from Prometheus, logs from Loki and traces from Jaeger. It dete
 
 ## Run with Docker
 
-Start the [dummy app](../dummy-app/README.md) first. From the `alert-detection-grouping` directory, run:
+Start the [dummy app](../../dummy-app/README.md) first. From the `services/f1-alerts` directory, run:
 
 ```powershell
 docker compose up --build -d
@@ -74,7 +74,7 @@ reports/
     └── snapshots/
 ```
 
-Start with `incident.json`. It contains the incident `id`, `summary`, `first_observed_at`, `affected_services`, alerts, trigger values, thresholds, grouping reasons and evidence references. F1 adds `resolved_at` when recovery is confirmed. Each entry in the `alerts` dictionary identifies its parent incident. The `relationships` entries identify the linked alerts, their evidence and the confidence in each link. For the next stage, see [Run F2 on a saved incident](../investigation/README.md).
+Start with `incident.json`. It contains the incident `id`, `summary`, `first_observed_at`, `affected_services`, alerts, trigger values, thresholds, grouping reasons and evidence references. F1 adds `resolved_at` when recovery is confirmed. Each entry in the `alerts` dictionary identifies its parent incident. The `relationships` entries identify the linked alerts, their evidence and the confidence in each link. For the next stage, see [Run F2 on a saved incident](../f2-investigation/README.md).
 
 The compact bundle format uses `schema_version=2.0`, documented in `incident-bundle.schema.json`. The older `incident.schema.json` describes the v1 format used in archives, historical examples and internal state.
 

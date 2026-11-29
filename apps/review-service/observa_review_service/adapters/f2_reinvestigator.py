@@ -53,7 +53,7 @@ def _read(path: Path):
 
 
 def make_orchestrator_like(reports_dir: Path, evidence_dir: Path | None = None, *, use_llm: bool = True):
-    """Mirrors correlation_agent/docker/run.py:make_orchestrator (not imported: that module needs langchain)."""
+    """Mirrors services/f3-correlation/correlation_agent/docker/run.py:make_orchestrator (not imported: that module needs langchain)."""
     from observa_investigation.agents.logs import LogsSignalAgent
     from observa_investigation.agents.metrics import MetricsSignalAgent
     from observa_investigation.agents.traces import TracesSignalAgent
@@ -69,7 +69,7 @@ def make_orchestrator_like(reports_dir: Path, evidence_dir: Path | None = None, 
 
 def correlate_once(reports_dir: Path, updated: InvestigationResult, ctx: RunContext,
                    others: list[InvestigationResult]) -> tuple[dict, dict]:
-    """One F3 pass over the revised investigation, built as correlation_agent/docker/run.py builds it.
+    """One F3 pass over the revised investigation, built as services/f3-correlation/correlation_agent/docker/run.py builds it.
     An F3 follow_up_request from this pass is not executed here; it stays visible in the report."""
     from correlation_agent import correlate
     from correlation_agent.agent.contract import to_contract_result

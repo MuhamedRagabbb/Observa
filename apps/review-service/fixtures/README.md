@@ -1,6 +1,6 @@
 # F1–F4 mock fixtures for F6/F7
 
-These files let F6 and F7 be built and tested before F1–F5 are complete. Each one follows `OBSERVA_SHARED_CONTRACTS_v1.md` (proposed v1, with the additive F2 fields in `investigation/CONTRACT_MIGRATION_v1.1.md`). Each is validated by `apps/review-service/tests/test_fixtures_contract.py` and by `build_fixtures.py` before it is written. No file contains secrets, live credentials or fault-injection ground truth.
+These files let F6 and F7 be built and tested before F1–F5 are complete. Each one follows `OBSERVA_SHARED_CONTRACTS_v1.md` (proposed v1, with the additive F2 fields in `services/f2-investigation/CONTRACT_MIGRATION_v1.1.md`). Each is validated by `apps/review-service/tests/test_fixtures_contract.py` and by `build_fixtures.py` before it is written. No file contains secrets, live credentials or fault-injection ground truth.
 
 | Folder | Model | Files |
 |---|---|---|
@@ -23,7 +23,7 @@ These files let F6 and F7 be built and tested before F1–F5 are complete. Each 
   - `recommendations_*`: F4 has no implementation yet, so these follow the contract.
   - `payments_v2_revised`: a new F2 run (`parent_run_id` = the v1 run), a new F3 run and recommendations for it.
 - **DB exhaustion and bad deployment (synthetic).** Deterministic IDs and realistic claims in the F2 and F3 output formats.
-- **`investigation_partial`.** A copy of `investigation/fixtures/investigation_result_partial.json` (metrics failed).
+- **`investigation_partial`.** A copy of `services/f2-investigation/fixtures/investigation_result_partial.json` (metrics failed).
 
 ## Regenerate
 
@@ -31,8 +31,8 @@ The payments inputs come from a local run directory (ignored by git), so regener
 
 ```sh
 python apps/review-service/fixtures/build_fixtures.py \
-  --f1-incident alert-detection-grouping/reports/INC-6558d5b7036a44934e9e/incident.json \
-  --f2-investigation correlation_agent/runs/INC-6558d5b7036a44934e9e/f2/investigation.initial.json \
+  --f1-incident services/f1-alerts/reports/INC-6558d5b7036a44934e9e/incident.json \
+  --f2-investigation services/f3-correlation/correlation_agent/runs/INC-6558d5b7036a44934e9e/f2/investigation.initial.json \
   --f3-correlation <F3 public output.json regenerated with the corrected adapter> \
   --f3-failed <failed_contract_result JSON for INC-6558d5b7036a44934e9e>
 ```

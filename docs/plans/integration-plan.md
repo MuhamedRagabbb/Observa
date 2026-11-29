@@ -1,5 +1,7 @@
 # F6/F7 ↔ F1–F5 Integration Implementation Plan
 
+> **Historical record.** Written and executed before the monorepo move, so its paths are the old layout (`review_service/`, `f6_hitl/`, `correlation_agent/`, …). Current locations: [ADR 0001](../adr/0001-monorepo-layout.md) and [CONTEXT.md](../../CONTEXT.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 >
 > **Deliverable location:** after Ahmed approves, this file is copied verbatim to `D:\Observa-f6f7\plans\integration-plan.md` (plan mode allowed only this path). No code is written before that review.

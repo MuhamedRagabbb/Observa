@@ -6,7 +6,7 @@ OBSERVA watches a checkout application for failures. It groups related alerts in
 
 You need Docker with Compose v2 and a Groq API key. Run the commands from the repository root.
 
-1. Create `investigation/.env` for F2 and `correlation_agent/.env` for F3. In each file, add the following line with your own key.
+1. Create `services/f2-investigation/.env` for F2 and `services/f3-correlation/correlation_agent/.env` for F3. In each file, add the following line with your own key.
 
    ```dotenv
    GROQ_API_KEY=your_groq_key_here
@@ -15,7 +15,7 @@ You need Docker with Compose v2 and a Groq API key. Run the commands from the re
 2. If you previously started the detector and investigation worker from their separate Compose projects, stop those workers first so they do not process the same incident twice. Keep the checkout application and its volumes running.
 
    ```sh
-   docker compose -f alert-detection-grouping/docker-compose.yml stop alerts
+   docker compose -f services/f1-alerts/docker-compose.yml stop alerts
    docker compose -p observa-investigation stop investigate
    ```
 
@@ -25,7 +25,7 @@ You need Docker with Compose v2 and a Groq API key. Run the commands from the re
    docker compose -f compose.yaml up --build -d
    ```
 
-   F4 watches F3's published outputs and writes `correlation_agent/runs/<run>/f4/output.json` and `output.md`. Opening outputs also keep an `.initial` copy. Set `F4_USE_LLM=0` for deterministic generation without provider calls.
+   F4 watches F3's published outputs and writes `services/f3-correlation/correlation_agent/runs/<run>/f4/output.json` and `output.md`. Opening outputs also keep an `.initial` copy. Set `F4_USE_LLM=0` for deterministic generation without provider calls.
 
 ## Try a payment failure
 
@@ -37,7 +37,7 @@ You need Docker with Compose v2 and a Groq API key. Run the commands from the re
    docker compose -f compose.yaml logs -f --tail 20 investigate
    ```
 
-4. When you see `report saved to`, open `correlation_agent/runs/<run>/f3/output.md` on your machine. For this experiment, look for the failed charge in `payments-service`, the failed call from `orders-service`, and the error visible at `api-gateway`. Each step cites the evidence behind it. The **Incident history** heading says **initial** while the opening assessment is the latest report. It changes to **final** after F1 records recovery and F3 publishes the closing assessment. [Example report](correlation_agent/examples/example_report.md)
+4. When you see `report saved to`, open `services/f3-correlation/correlation_agent/runs/<run>/f3/output.md` on your machine. For this experiment, look for the failed charge in `payments-service`, the failed call from `orders-service`, and the error visible at `api-gateway`. Each step cites the evidence behind it. The **Incident history** heading says **initial** while the opening assessment is the latest report. It changes to **final** after F1 records recovery and F3 publishes the closing assessment. [Example report](services/f3-correlation/correlation_agent/examples/example_report.md)
 
 When F3 needs more evidence, the worker sends the question back to the relevant F2 signal agents. Open **Follow-up evidence** in the same report to read each answer and its citations or identify gaps in the captured evidence. If Groq rate-limits a report, the worker retries using saved F2 results.
 
@@ -45,10 +45,10 @@ When F3 needs more evidence, the worker sends the question back to the relevant 
 
 | Feature | Where to start |
 | --- | --- |
-| F1 · Detection and grouping | [Run the detector and inspect its incident bundles](alert-detection-grouping/README.md) |
-| F2 · Investigation | [Run F2 or an individual signal agent on a saved incident](investigation/README.md) |
-| F3 · Correlation | [Run the Docker worker or render a saved report](correlation_agent/README.md) |
-| F6 · Human review, F7 · Reports | [Review, approve or request changes on versioned incident reports](review_service/README.md) |
+| F1 · Detection and grouping | [Run the detector and inspect its incident bundles](services/f1-alerts/README.md) |
+| F2 · Investigation | [Run F2 or an individual signal agent on a saved incident](services/f2-investigation/README.md) |
+| F3 · Correlation | [Run the Docker worker or render a saved report](services/f3-correlation/README.md) |
+| F6 · Human review, F7 · Reports | [Review, approve or request changes on versioned incident reports](apps/review-service/README.md) |
 
 ## Project status
 

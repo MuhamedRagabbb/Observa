@@ -16,4 +16,4 @@ The repository grew one top-level folder per feature, each with its own way of b
 ## Consequences
 
 - The move is phased (plan: `.superpowers/plans/monorepo-structure-plan.md`, local); `dummy-app` moves last because the live stack runs from its folder.
-- Git-ignored local state (`.env`, `reviewers.json`, `data/`, `runs/`, `reports/`) does not move with `git mv` and is carried by hand.
+- `git mv` of a whole folder also moves its git-ignored local state (`.env`, `reviewers.json`, `data/`, `runs/`, `reports/`); Phases 2–3 checked each file's hash after the move. State outside a moved folder (the root `data/` that Compose mounts) stays where it is.

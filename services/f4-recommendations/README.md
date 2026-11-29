@@ -25,26 +25,26 @@ F4 **never** assembles final incident reports (`create_final_detailed_report` be
 ## Run from Python
 
 ```powershell
-$env:PYTHONPATH = ".;alert-detection-grouping;us01_logs_agent;us02_metrics_agent;us03_traces_agent;investigation"
-python -m recommendation_agent correlation_agent/runs/<incident-id>/f3/output.json --no-llm
+.\scripts\dev-install.ps1   # once: installs every OBSERVA package (editable), no PYTHONPATH needed
+python -m recommendation_agent services/f3-correlation/correlation_agent/runs/<incident-id>/f3/output.json --no-llm
 ```
 
 With F3 internal state and F1 evidence resolution:
 
 ```powershell
-python -m recommendation_agent correlation_agent/runs/<incident-id>/f3/output.json `
-  --f3-state correlation_agent/runs/<incident-id>/f3/.state/correlation.json `
-  --reports-dir alert-detection-grouping/reports `
+python -m recommendation_agent services/f3-correlation/correlation_agent/runs/<incident-id>/f3/output.json `
+  --f3-state services/f3-correlation/correlation_agent/runs/<incident-id>/f3/.state/correlation.json `
+  --reports-dir services/f1-alerts/reports `
   --out recommendation.json
 ```
 
 ## Run tests
 
 ```powershell
-$env:PYTHONPATH = ".;alert-detection-grouping;us01_logs_agent;us02_metrics_agent;us03_traces_agent;investigation"
-python -m unittest discover -s recommendation_agent/tests -v
+.\scripts\dev-install.ps1   # once: installs every OBSERVA package (editable), no PYTHONPATH needed
+python -m unittest discover -s services/f4-recommendations/recommendation_agent/tests -t services/f4-recommendations -v
 ```
 
 ## Docker pipeline
 
-The root [`compose.yaml`](../compose.yaml) runs the `recommend` watcher after `investigate` starts. It waits for each F3 output, validates against F1 retained evidence, reads approved F5 memory in read-only mode, then writes `f4/output.json`, `f4/output.md`, and `f4/state.json` alongside the corresponding F3 run. Initial and final results are separately checkpointed. The watcher retries a failed processing step on its next scan; successful input revisions are not processed again. Set `F4_USE_LLM=0` for local deterministic runs.
+The root [`compose.yaml`](../../compose.yaml) runs the `recommend` watcher after `investigate` starts. It waits for each F3 output, validates against F1 retained evidence, reads approved F5 memory in read-only mode, then writes `f4/output.json`, `f4/output.md`, and `f4/state.json` alongside the corresponding F3 run. Initial and final results are separately checkpointed. The watcher retries a failed processing step on its next scan; successful input revisions are not processed again. Set `F4_USE_LLM=0` for local deterministic runs.

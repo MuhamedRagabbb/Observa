@@ -65,7 +65,7 @@ class LLMClient:
             if optional:
                 return None
             raise LLMProviderError(
-                "API key missing: set GROQ_API_KEY (or LLM_API_KEY / XAI_API_KEY) in environment or recommendation_agent/.env",
+                "API key missing: set GROQ_API_KEY (or LLM_API_KEY / XAI_API_KEY) in environment or services/f4-recommendations/recommendation_agent/.env",
                 retryable=False,
             )
         base_url = _env_value("LLM_BASE_URL") or (XAI_BASE_URL if xai and not groq else GROQ_BASE_URL)

@@ -40,6 +40,6 @@ def groq_model():
         Path(__file__).resolve().parents[1] / ".env", encoding="utf-8-sig", interpolate=False
     ).get("GROQ_API_KEY")
     if not key:
-        raise RuntimeError("Set GROQ_API_KEY in correlation_agent/.env or the environment.")
+        raise RuntimeError("Set GROQ_API_KEY in services/f3-correlation/correlation_agent/.env or the environment.")
     return ChatOpenAI(model=MODEL, api_key=key, base_url="https://api.groq.com/openai/v1",
                       temperature=0, timeout=45, max_retries=1, use_responses_api=False)

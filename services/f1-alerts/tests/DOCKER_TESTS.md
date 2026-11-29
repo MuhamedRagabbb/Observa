@@ -1,6 +1,6 @@
 # Live Docker validation
 
-Run from alert-detection-grouping on a host with Docker Desktop/Engine and Python 3.12.
+Run from services/f1-alerts on a host with Docker Desktop/Engine and Python 3.12.
 The dummy-app sibling is read-only input. Both images receive test-only tags. Each run gets unique
 Compose project names, volumes and networks. No host service ports are published.
 Generated manifests and captures live in validation/ (ignored by Git and Docker build).
