@@ -19,7 +19,7 @@ def test_page_shows_version_draft_banner_and_status(client, publish):
     assert 'data-testid="draft-banner"' in html and "pending human review" in html
     assert re.search(r'data-testid="version-label"[^>]*>\s*v1\s*<', html)
     pill = re.search(r'<span[^>]*data-testid="status-pill"[^>]*>', html).group(0)
-    assert "bg-amber-500/10" in pill and "text-amber-300" in pill
+    assert "bg-sky-400/10" in pill and "text-sky-100" in pill
     assert "Pending review" in html
     assert "Observed payment symptoms in payments-service" in html
 
@@ -27,7 +27,7 @@ def test_page_shows_version_draft_banner_and_status(client, publish):
 def test_inconclusive_banner_rendered(client, publish):
     html = page(client, publish("inconclusive"))
     banner = re.search(r'<div[^>]*data-testid="inconclusive-banner"[^>]*>', html).group(0)
-    assert "amber" in banner
+    assert "border-slate-500" in banner
     assert "Inconclusive: no leading cause" in html
 
 
@@ -37,7 +37,7 @@ def test_contradicting_evidence_chip_rendered(client, publish):
     contradicts = re.search(r'<span[^>]*data-relation="contradicts"[^>]*>', html).group(0)
     assert "bg-rose-600" in contradicts
     unresolved = re.search(r'<span[^>]*data-reference="unresolved"[^>]*>', html).group(0)
-    assert "border-dashed" in unresolved and "border-amber-500" in unresolved
+    assert "border-dashed" in unresolved and "border-slate-500" in unresolved
     supports = re.search(r'<span[^>]*data-relation="supports"[^>]*data-reference="valid"[^>]*>', html).group(0)
     assert "bg-emerald-600" in supports
     context = re.search(r'<span[^>]*data-relation="context_only"[^>]*>', html).group(0)
@@ -66,7 +66,7 @@ def test_review_actions_disabled_without_f6(client_f7_only, publish):
     approve = re.search(r'<button[^>]*data-testid="approve-button"[^>]*>', html).group(0)
     change = re.search(r'<button[^>]*data-testid="request-changes-button"[^>]*>', html).group(0)
     assert 'aria-disabled="true"' in approve and 'aria-disabled="true"' in change
-    assert "bg-emerald-600" in approve and "border-amber-500" in change
+    assert "bg-emerald-600" in approve and "border-white/20" in change
     assert "Review actions are enabled when F6 is installed" in html
 
 

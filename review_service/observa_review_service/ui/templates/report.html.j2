@@ -4,101 +4,108 @@
 {% block content %}
 {% set o = content.overview %}
 
-{# ---- Header -------------------------------------------------------------- #}
-<nav class="mb-5 flex min-w-0 items-center gap-2 text-xs text-slate-500" aria-label="Breadcrumb">
-  <a href="/ui" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded text-slate-300 transition-colors duration-150 hover:text-white">{{ icon("arrow-left", "h-3.5 w-3.5") }}Back to reports</a>
-  <span aria-hidden="true" class="text-slate-700">/</span>
-  <span class="truncate font-mono text-slate-400">{{ o.incident_id }}</span>
-  <span aria-hidden="true" class="text-slate-700">/</span>
-  <span class="truncate font-mono text-slate-500">{{ this.report_id }}</span>
-</nav>
+{# ---- Masthead ------------------------------------------------------------ #}
+{# One wide glass masthead holds everything that names the report, so no headline sits bare on the lit silhouette.
+   On large screens it starts below the silhouette's head, leaving the head and monitors clear above it.
+   Metadata is one quiet monochrome line, not a row of chips. #}
+<section class="relative mb-6 rounded-2xl border border-white/[0.09] bg-slate-950/55 bg-gradient-to-b from-white/[0.07] via-white/[0.02] to-transparent px-6 py-6 shadow-[inset_0_1px_0_rgb(255_255_255/0.09),0_18px_40px_-24px_rgb(0_0_0/0.9)] backdrop-blur-2xl backdrop-saturate-150 sm:px-9 sm:py-8 lg:mt-[17vh]">
+  <nav class="flex min-w-0 items-center gap-2 font-mono text-[11px] text-slate-500" aria-label="Breadcrumb">
+    <a href="/ui" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-sans text-xs text-slate-300 transition-colors duration-150 hover:text-white focus:outline-none focus-visible:underline">{{ icon("arrow-left", "h-3.5 w-3.5") }}Reports</a>
+    <span aria-hidden="true" class="text-slate-700">/</span>
+    <span class="truncate">{{ o.incident_id }}</span>
+    <span aria-hidden="true" class="hidden text-slate-700 sm:inline">/</span>
+    <span class="hidden truncate text-slate-600 sm:inline">{{ this.report_id }}</span>
+  </nav>
 
-<div class="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-  <div class="min-w-0">
-    <h1 class="text-2xl font-semibold leading-tight tracking-[-0.02em] text-slate-50 [text-wrap:balance] [text-shadow:0_2px_14px_rgb(2_6_23/0.95)] sm:text-[1.75rem]">{{ o.title }}</h1>
-    <div class="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-400">
-      <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-700/50 bg-slate-900/60 px-2.5 py-1 font-mono backdrop-blur-md">{{ icon("calendar", "h-3.5 w-3.5 text-slate-400") }}<span class="text-slate-200">{{ o.start_time | ts }}</span><span class="text-slate-500">{{ icon("arrow-right", "h-3 w-3") }}</span>{% if o.end_time %}<span class="text-slate-300">{{ o.end_time | ts }}</span>{% else %}<span class="text-amber-300">ongoing</span>{% endif %}</span>
-      {% if o.severity %}
-      {% set sev = {"critical": "bg-rose-500/10 text-rose-300 ring-rose-500/30", "high": "bg-orange-500/10 text-orange-300 ring-orange-500/30", "medium": "bg-amber-500/10 text-amber-300 ring-amber-500/30", "low": "bg-slate-500/10 text-slate-300 ring-slate-500/30"}.get(o.severity, "bg-slate-500/10 text-slate-300 ring-slate-500/30") %}
-      <span class="rounded-full px-2.5 py-1 font-medium ring-1 ring-inset backdrop-blur-md {{ sev }}">Severity {{ o.severity }}</span>
-      {% endif %}
-      {% for s in o.affected_services %}<span class="inline-flex items-center gap-1.5 rounded-full border border-slate-700/50 bg-slate-900/60 px-2.5 py-1 font-mono text-slate-200 backdrop-blur-md">{{ icon("server", "h-3.5 w-3.5 text-slate-400") }}{{ s }}</span>{% endfor %}
+  <div class="mt-5 flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between lg:gap-10">
+    <h1 class="min-w-0 max-w-[46ch] font-serif text-[2rem] font-semibold leading-[1.1] tracking-[-0.015em] text-slate-50 [text-wrap:balance] sm:text-[2.5rem]">{{ o.title }}</h1>
+    <div class="flex shrink-0 items-center gap-2 lg:pt-2">
+      <span data-testid="version-label" class="rounded-full border border-white/15 bg-white/[0.05] px-2.5 py-1 font-mono text-xs font-semibold text-slate-100">v{{ this.version }}</span>
+      {{ status_pill(this.review_status) }}
     </div>
   </div>
-  <div class="flex shrink-0 items-center gap-2.5">
-    <span data-testid="version-label" class="rounded-full border border-slate-600/60 bg-slate-900/60 px-3 py-1 font-mono text-sm font-semibold text-slate-50 backdrop-blur-md">v{{ this.version }}</span>
-    {{ status_pill(this.review_status) }}
-  </div>
-</div>
 
-{# The draft notice only belongs to a version still waiting for its decision: once a reviewer approved it or
-   asked for changes, the cycle banner below says where it stands, and two contradicting banners would confuse. #}
-{% if this.review_status not in ("approved", "changes_requested") %}
-<div data-testid="draft-banner" class="mb-6 flex items-start gap-3 rounded-xl border border-amber-500/35 bg-slate-950/65 px-4 py-3.5 text-sm leading-6 text-amber-100 shadow-2xl shadow-black/30 backdrop-blur-md">
-  <span class="mt-px grid h-6 w-6 shrink-0 place-items-center rounded-md bg-amber-500/15 text-amber-300">{{ icon("warning", "h-3.5 w-3.5") }}</span>
-  <span>{{ content.draft_notice }}</span>
-</div>
-{% endif %}
+  {% set sev_p = {"critical": "P1", "high": "P2", "medium": "P3", "low": "P4"} %}
+  <dl class="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-400">
+    <div class="inline-flex items-center gap-2"><dt class="sr-only">Time</dt>{{ icon("calendar", "h-3.5 w-3.5 text-slate-500") }}<dd class="font-mono text-slate-300">{{ o.start_time | ts }}<span class="mx-1.5 text-slate-600" aria-hidden="true">→</span><span class="sr-only">to</span>{% if o.end_time %}{{ o.end_time | ts }}{% else %}<span class="text-slate-200">ongoing</span>{% endif %}</dd></div>
+    {% if o.severity %}
+    <div class="inline-flex items-center gap-2"><dt class="sr-only">Severity</dt>{{ icon("chart", "h-3.5 w-3.5 text-slate-500") }}<dd><span class="font-semibold text-slate-200">{{ sev_p.get(o.severity, o.severity | upper) }}</span> <span class="text-slate-500">· {{ o.severity }}</span></dd></div>
+    {% endif %}
+    {% if o.affected_services %}
+    <div class="inline-flex min-w-0 items-center gap-2"><dt class="sr-only">Affected services</dt>{{ icon("server", "h-3.5 w-3.5 text-slate-500") }}<dd class="font-mono text-slate-300">{{ o.affected_services | join(", ") }}</dd></div>
+    {% endif %}
+  </dl>
+
+  {# The draft notice only belongs to a version still waiting for its decision: once a reviewer approved it or
+     asked for changes, the cycle banner below says where it stands, and two contradicting banners would confuse. #}
+  {% if this.review_status not in ("approved", "changes_requested") %}
+  <div data-testid="draft-banner" class="mt-6 flex items-start gap-3 rounded-xl border border-sky-300/20 bg-black/40 px-4 py-2.5 text-[13px] leading-6 text-slate-300">
+    {{ icon("info", "mt-1 h-4 w-4 text-sky-300", "1.75") }}
+    <span>{{ content.draft_notice }}</span>
+  </div>
+  {% endif %}
+</section>
 {% include "_cycle_banner.html.j2" %}
 
-<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
-  <div class="min-w-0 space-y-6">
+<div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_23rem]">
+  <div class="min-w-0 space-y-8">
 
-    {% call card("Executive summary", None, None, "document") %}
-    <div class="prose prose-invert prose-sm [&>:first-child]:mt-0 [&>:last-child]:mb-0 max-w-[72ch] prose-p:leading-7 prose-p:text-slate-300 prose-strong:text-slate-100">{{ content.executive_summary | md }}</div>
+    {% call card("Executive summary", None, None, "document", "sky") %}
+    {# Reading text: 16.5px, 1.75 line height, a 68ch measure, slate-100 on the dark glass (well above 7:1). #}
+    <div class="prose prose-invert [&>:first-child]:mt-0 [&>:last-child]:mb-0 max-w-[68ch] prose-p:text-[16.5px] prose-p:leading-[1.75] prose-p:text-slate-100 prose-strong:text-white">{{ content.executive_summary | md }}</div>
     {% endcall %}
 
     {# ---- Root cause ------------------------------------------------------ #}
     {% set rc = content.root_cause %}
     {% call card("Root-cause assessment", "root-cause", None, "target") %}
     {% if rc.status == "leading" %}
-    <div class="rounded-lg border border-sky-500/25 bg-sky-500/[0.04] p-4">
-      <div class="mb-2.5 flex flex-wrap items-center gap-2">
-        <span class="rounded-md bg-sky-500/10 px-2 py-0.5 text-[11px] font-semibold text-sky-300 ring-1 ring-inset ring-sky-500/30">Probable cause</span>
-        <span class="text-[11px] text-slate-500">not verified by a human · <span class="font-mono">{{ rc.leading.candidate_id }}</span></span>
+    <div class="rounded-xl border border-sky-300/15 bg-sky-300/[0.03] p-5 sm:p-6">
+      <div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span class="text-[13px] font-semibold text-sky-100">Probable cause</span>
+        <span class="text-xs text-slate-400">not verified by a human · <span class="font-mono text-slate-500">{{ rc.leading.candidate_id }}</span></span>
       </div>
-      <div class="prose prose-invert prose-sm [&>:first-child]:mt-0 [&>:last-child]:mb-0 max-w-[72ch] prose-p:leading-7 text-slate-200">{{ rc.leading.description | md }}</div>
-      {% if rc.leading.uncertainty %}<p class="mt-2 flex items-start gap-1.5 text-xs leading-5 text-amber-300/90">{{ icon("warning", "mt-0.5 h-3 w-3") }}<span>Uncertainty: {{ rc.leading.uncertainty }}</span></p>{% endif %}
-      <div class="mt-3 flex flex-wrap gap-1.5">{% for l in rc.leading.evidence_links %}{{ evidence_chip(l) }}{% endfor %}</div>
+      <div class="prose prose-invert [&>:first-child]:mt-0 [&>:last-child]:mb-0 max-w-[68ch] prose-p:text-[16px] prose-p:leading-[1.7] prose-p:text-slate-100">{{ rc.leading.description | md }}</div>
+      {% if rc.leading.uncertainty %}<p class="mt-3 flex items-start gap-2 text-[13px] leading-6 text-slate-400">{{ icon("info", "mt-1 h-3.5 w-3.5 text-slate-500") }}<span><span class="text-slate-300">Uncertainty:</span> {{ rc.leading.uncertainty }}</span></p>{% endif %}
+      <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-4"><span class="mr-1 text-xs text-slate-500">Evidence</span>{% for l in rc.leading.evidence_links %}{{ evidence_chip(l) }}{% endfor %}</div>
     </div>
     {% elif rc.status == "inconclusive" %}
-    <div data-testid="inconclusive-banner" class="flex items-start gap-3 rounded-lg border border-amber-500/30 bg-amber-500/[0.07] p-4 text-sm text-amber-100">
-      {{ icon("warning", "mt-0.5 h-4 w-4 text-amber-400") }}
+    <div data-testid="inconclusive-banner" class="flex items-start gap-3 rounded-xl border border-slate-500/40 bg-white/[0.03] p-5 text-sm text-slate-200">
+      {{ icon("info", "mt-0.5 h-4 w-4 text-sky-300", "1.75") }}
       <div>
-        <p class="font-semibold text-amber-200">Inconclusive: no leading cause</p>
-        <p class="mt-1 leading-6 text-amber-100/80">Correlation did not establish a cause. Nothing below should be read as a diagnosis.</p>
+        <p class="font-semibold text-slate-50">Inconclusive: no leading cause</p>
+        <p class="mt-1 leading-6 text-slate-300">Correlation did not establish a cause. Nothing below should be read as a diagnosis.</p>
       </div>
     </div>
     {% else %}
-    <div class="rounded-lg border border-slate-800 bg-slate-950/50 p-4 text-sm text-slate-300">No root-cause assessment is available. See Limitations.</div>
+    <div class="rounded-xl border border-white/10 bg-white/[0.03] p-5 text-sm text-slate-300">No root-cause assessment is available. See Limitations.</div>
     {% endif %}
     {% for alt in rc.alternatives %}
-    <div class="mt-3 rounded-lg border border-slate-800 bg-slate-950/30 p-4 transition-colors duration-150 hover:border-slate-700">
-      <div class="mb-1.5 flex flex-wrap items-center gap-2 text-[11px]"><span class="font-semibold text-slate-400">Alternative hypothesis</span><span class="font-mono text-slate-500">{{ alt.candidate_id }}</span></div>
-      <div class="prose prose-invert prose-sm [&>:first-child]:mt-0 [&>:last-child]:mb-0 max-w-[72ch] prose-p:leading-7 text-slate-300">{{ alt.description | md }}</div>
-      {% if alt.uncertainty %}<p class="mt-1 flex items-start gap-1.5 text-xs leading-5 text-amber-300/90">{{ icon("warning", "mt-0.5 h-3 w-3") }}<span>Uncertainty: {{ alt.uncertainty }}</span></p>{% endif %}
-      <div class="mt-2.5 flex flex-wrap gap-1.5">{% for l in alt.evidence_links %}{{ evidence_chip(l) }}{% endfor %}</div>
+    <div class="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-5 transition-colors duration-200 hover:border-white/20">
+      <div class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1"><span class="text-[13px] font-semibold text-slate-200">Alternative hypothesis</span><span class="font-mono text-[11px] text-slate-500">{{ alt.candidate_id }}</span></div>
+      <div class="prose prose-invert [&>:first-child]:mt-0 [&>:last-child]:mb-0 max-w-[68ch] prose-p:text-[15.5px] prose-p:leading-[1.7] prose-p:text-slate-200">{{ alt.description | md }}</div>
+      {% if alt.uncertainty %}<p class="mt-2 flex items-start gap-2 text-[13px] leading-6 text-slate-400">{{ icon("info", "mt-1 h-3.5 w-3.5 text-slate-500") }}<span><span class="text-slate-300">Uncertainty:</span> {{ alt.uncertainty }}</span></p>{% endif %}
+      <div class="mt-3 flex flex-wrap gap-2">{% for l in alt.evidence_links %}{{ evidence_chip(l) }}{% endfor %}</div>
     </div>
     {% endfor %}
     {% endcall %}
 
     {# ---- Findings by signal ---------------------------------------------- #}
-    {% call card("Multi-signal findings", "findings", None, "chart") %}
-    <div class="space-y-6">
+    {% call card("Multi-signal findings", "findings", None, "chart", "violet") %}
+    <div class="space-y-7">
       {% for signal in ["logs", "metrics", "traces"] %}
       {% set section = content.findings[signal] %}
       <div>
-        <div class="mb-2.5 flex items-center gap-2">{{ signal_badge(signal) }}<span class="text-xs text-slate-500">{{ section.status }} · {{ section.findings | length }} finding{{ "" if section.findings | length == 1 else "s" }}</span></div>
+        <div class="mb-3 flex items-center gap-2.5">{{ signal_badge(signal) }}<span class="text-xs text-slate-400">{{ section.status }} · {{ section.findings | length }} finding{{ "" if section.findings | length == 1 else "s" }}</span></div>
         {% if not section.findings %}
-        <p class="rounded-lg border border-dashed border-slate-800 px-3 py-2.5 text-sm text-slate-500">{{ "No findings were supplied by F2." if section.status == "unavailable" else "No findings." }}</p>
+        <p class="rounded-xl border border-dashed border-white/15 px-4 py-3 text-sm text-slate-400">{{ "No findings were supplied by F2." if section.status == "unavailable" else "No findings." }}</p>
         {% endif %}
-        <ul class="space-y-2">
+        <ul class="space-y-3">
           {% for f in section.findings %}
-          <li class="rounded-lg border border-slate-800 bg-slate-950/40 p-3.5 transition-colors duration-150 hover:border-slate-700 hover:bg-slate-950/60">
-            <div class="mb-1.5 flex flex-wrap items-center gap-2">{{ claim_kind(f.claim_kind) }}<span class="font-mono text-[11px] text-slate-400">{{ f.service }}</span></div>
-            <div class="prose prose-invert prose-sm [&>:first-child]:mt-0 [&>:last-child]:mb-0 max-w-[72ch] prose-p:leading-6 text-slate-300">{{ f.claim | md }}</div>
-            {% if f.uncertainty %}<p class="mt-1 text-xs leading-5 text-slate-500">Uncertainty: {{ f.uncertainty }}</p>{% endif %}
-            <div class="mt-2.5 flex flex-wrap gap-1.5">{% for l in f.evidence_links %}{{ evidence_chip(l) }}{% endfor %}</div>
+          <li class="rounded-xl border border-slate-800/70 bg-white/[0.03] p-4 transition-colors duration-200 hover:border-white/20 hover:bg-white/[0.05]">
+            <div class="mb-2 flex flex-wrap items-center gap-2">{{ claim_kind(f.claim_kind) }}<span class="font-mono text-[11px] text-slate-400">{{ f.service }}</span></div>
+            <div class="prose prose-invert [&>:first-child]:mt-0 [&>:last-child]:mb-0 max-w-[68ch] prose-p:text-[15px] prose-p:leading-[1.7] prose-p:text-slate-100">{{ f.claim | md }}</div>
+            {% if f.uncertainty %}<p class="mt-1.5 text-xs leading-5 text-slate-400">Uncertainty: {{ f.uncertainty }}</p>{% endif %}
+            <div class="mt-3 flex flex-wrap gap-2">{% for l in f.evidence_links %}{{ evidence_chip(l) }}{% endfor %}</div>
           </li>
           {% endfor %}
         </ul>
@@ -109,25 +116,25 @@
 
     {# ---- Recommendations ------------------------------------------------- #}
     {% set recs = content.recommendations %}
-    {% call card("Recommendations", "recommendations", None, "wrench") %}
+    {% call card("Recommendations", "recommendations", None, "wrench", "emerald") %}
     {% if recs.status == "unavailable" %}
     <p class="text-sm text-slate-400">Recommendations are unavailable for this version.</p>
     {% elif recs.status == "no_validated_remediation" %}
-    <p class="mb-3 rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-2.5 text-sm text-slate-300">No validated remediation is proposed.</p>
+    <p class="mb-4 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-slate-300">No validated remediation is proposed.</p>
     {% endif %}
-    <ol class="space-y-2.5">
+    <ol class="space-y-3">
       {% for r in recs.ranked + recs.other_options %}
-      {% set v = {"supported": "bg-emerald-500/10 text-emerald-300 ring-emerald-500/30", "conditional": "bg-amber-500/10 text-amber-300 ring-amber-500/30", "unsupported": "bg-rose-500/10 text-rose-300 ring-rose-500/30"}[r.validation] %}
-      <li class="flex gap-3.5 rounded-lg border border-slate-800 bg-slate-950/40 p-3.5 transition-colors duration-150 hover:border-slate-700 hover:bg-slate-950/60">
-        <span class="grid h-7 w-7 shrink-0 place-items-center rounded-md font-mono text-xs font-semibold {{ 'bg-sky-500/15 text-sky-200 ring-1 ring-inset ring-sky-500/30' if r.rank == 1 else 'bg-slate-800 text-slate-300' }}">{{ r.rank or "·" }}</span>
+      {% set v = {"supported": "bg-emerald-500/10 text-emerald-300 ring-emerald-500/30", "conditional": "bg-sky-300/[0.06] text-sky-100 ring-sky-300/25", "unsupported": "bg-rose-500/10 text-rose-300 ring-rose-500/30"}[r.validation] %}
+      <li class="flex gap-4 rounded-xl border border-slate-800/70 bg-white/[0.03] p-4 transition-colors duration-200 hover:border-white/20 hover:bg-white/[0.05]">
+        <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg font-mono text-xs font-semibold {{ 'bg-sky-500/15 text-sky-200 ring-1 ring-inset ring-sky-400/40 shadow-[0_0_12px_-2px_rgb(56_189_248/0.5)]' if r.rank == 1 else 'bg-white/[0.06] text-slate-300 ring-1 ring-inset ring-white/10' }}">{{ r.rank or "·" }}</span>
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="text-sm font-medium leading-6 text-slate-100">{{ r.action }}</span>
-            <span class="rounded-md px-1.5 py-0.5 text-[11px] font-medium text-slate-400 ring-1 ring-inset ring-slate-700">{{ r.action_type }}</span>
-            <span class="rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset {{ v }}">{{ r.validation }}</span>
+            <span class="text-[15px] font-medium leading-6 text-slate-50">{{ r.action }}</span>
+            <span class="rounded-full px-2 py-0.5 text-[11px] font-medium text-slate-300 ring-1 ring-inset ring-white/15">{{ r.action_type }}</span>
+            <span class="rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset {{ v }}">{{ r.validation }}</span>
           </div>
-          <p class="mt-1 text-sm leading-6 text-slate-400">{{ r.rationale }}</p>
-          {% if r.risk_or_caveat %}<p class="mt-1 flex items-start gap-1.5 text-xs leading-5 text-amber-300/90">{{ icon("warning", "mt-0.5 h-3 w-3") }}<span>Caveat: {{ r.risk_or_caveat }}</span></p>{% endif %}
+          <p class="mt-1.5 text-[14.5px] leading-[1.7] text-slate-300">{{ r.rationale }}</p>
+          {% if r.risk_or_caveat %}<p class="mt-1.5 flex items-start gap-2 text-[13px] leading-6 text-slate-400">{{ icon("info", "mt-1 h-3.5 w-3.5 text-slate-500") }}<span><span class="text-slate-300">Caveat:</span> {{ r.risk_or_caveat }}</span></p>{% endif %}
         </div>
       </li>
       {% endfor %}
@@ -136,103 +143,106 @@
 
     {% include "_evidence.html.j2" %}
 
-    {% call card("Missing evidence & limitations", "gaps", None, "alert-circle") %}
+    {% call card("Missing evidence & limitations", "gaps", None, "alert-circle", "rose") %}
     {% if not content.missing_evidence and not content.limitations %}
-    <p class="text-sm text-slate-500">None reported.</p>
+    <p class="text-sm text-slate-400">None reported.</p>
     {% endif %}
-    <ul class="space-y-2 text-sm">
+    <ul class="space-y-3 text-sm">
       {% for m in content.missing_evidence %}
-      <li class="rounded-lg border border-dashed border-amber-500/40 bg-amber-500/[0.03] px-3.5 py-2.5 text-slate-300"><span class="font-mono text-[11px] text-amber-300">{{ m.source }} · {{ m.requested_from }} · {{ m.status }}</span><br><span class="leading-6">{{ m.required }}: <span class="text-slate-400">{{ m.reason }}</span></span></li>
+      <li class="rounded-xl border border-dashed border-white/15 bg-white/[0.02] px-4 py-3 text-slate-200"><span class="font-mono text-[11px] text-slate-400">{{ m.source }} · {{ m.requested_from }} · {{ m.status }}</span><br><span class="leading-6">{{ m.required }}: <span class="text-slate-400">{{ m.reason }}</span></span></li>
       {% endfor %}
       {% for line in content.limitations %}
-      <li class="rounded-lg border border-slate-800 px-3.5 py-2.5 leading-6 text-slate-400">{{ line }}</li>
+      <li class="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 leading-6 text-slate-300">{{ line }}</li>
       {% endfor %}
     </ul>
     {% endcall %}
 
-    <div id="review">
+    {# Sticky here, on a direct child of the tall content column: the decision bar follows the reader to the
+       bottom of the column (sticky on an element inside a wrapper of its own height never moves). #}
+    <div id="review" class="{{ 'sticky bottom-0 z-20' if can_review else '' }}">
     {% if can_review %}{% include "_actions.html.j2" %}
     {% elif decision_error %}
-    <div class="mt-8 rounded-xl border border-rose-500/40 bg-rose-500/[0.08] p-4">
+    <div class="mt-8 rounded-2xl border border-rose-500/40 bg-black/50 p-5 backdrop-blur-xl">
       <p data-testid="decision-error" role="alert" class="text-sm text-rose-100">{{ decision_error }}</p>
       {% if feedback_value %}
       <label for="unsent-feedback" class="mt-3 block text-xs text-slate-400">Your feedback was not sent. Copy it before leaving this page:</label>
-      <textarea id="unsent-feedback" data-testid="unsent-feedback" readonly rows="3" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-200">{{ feedback_value }}</textarea>
+      <textarea id="unsent-feedback" data-testid="unsent-feedback" readonly rows="3" class="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm text-slate-200">{{ feedback_value }}</textarea>
       {% endif %}
     </div>
     {% endif %}
     </div>
   </div>
 
-  {# ---- Sidebar ------------------------------------------------------------ #}
-  <aside class="space-y-6 lg:sticky lg:top-20 lg:self-start">
-    {% call card("Versions", "version-history", (history | length) ~ " total", "versions") %}
-    <ol class="space-y-2">
+  {# ---- Sidebar: one floating glass panel, sections divided by hairlines ----
+     Same glass recipe as the content panels, one step darker, so it reads as a separate rail of the same material. #}
+  <aside class="divide-y divide-white/[0.07] self-start rounded-2xl border border-white/[0.09] bg-slate-950/65 bg-gradient-to-b from-white/[0.06] via-white/[0.015] to-transparent shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_18px_40px_-24px_rgb(0_0_0/0.9)] backdrop-blur-2xl backdrop-saturate-150 lg:sticky lg:top-28 lg:mt-0">
+    {% call card("Versions", "version-history", (history | length) ~ " total", "versions", "sky", "section") %}
+    <ol class="space-y-2.5">
       {% for v in history | reverse %}
       {% set current = v.version == this.version %}
       <li>
         {# Two rows, so a wide pill such as "Changes requested" never runs over the timestamp. #}
-        <a href="/ui/reports/{{ v.report_id }}/v/{{ v.version }}" {% if current %}aria-current="page" {% endif %}class="block rounded-lg border px-3 py-2.5 transition duration-150 ease-out {{ 'border-sky-500/50 bg-sky-500/[0.06]' if current else 'border-slate-800 hover:border-slate-600 hover:bg-slate-800/40' }}">
+        <a href="/ui/reports/{{ v.report_id }}/v/{{ v.version }}" {% if current %}aria-current="page" {% endif %}class="block rounded-xl border px-4 py-3 transition duration-200 ease-out {{ 'border-sky-400/50 bg-sky-400/[0.07] shadow-[0_0_18px_-6px_rgb(56_189_248/0.55)]' if current else 'border-white/10 hover:border-white/25 hover:bg-white/[0.04]' }}">
           <span class="flex items-center justify-between gap-2">
-            <span class="font-mono text-sm font-medium {{ 'text-sky-200' if current else 'text-slate-200' }}">v{{ v.version }}</span>
+            <span class="font-mono text-sm font-semibold {{ 'text-sky-200' if current else 'text-slate-100' }}">v{{ v.version }}</span>
             {{ status_pill(v.review_status, "history-pill") }}
           </span>
-          <span class="mt-1 block truncate font-mono text-[11px] text-slate-500" title="{{ v.created_at | ts }}">{{ v.created_at | ts_short }}</span>
+          <span class="mt-1.5 block truncate font-mono text-[11px] text-slate-400" title="{{ v.created_at | ts }}">{{ v.created_at | ts_short }}</span>
         </a>
       </li>
       {% endfor %}
     </ol>
     {% endcall %}
-    {% call card("Review", "review-card", None, "review") %}
+    {% call card("Review", "review-card", None, "review", "emerald", "section") %}
     {% if cycle %}
-    <p class="mb-3 flex flex-wrap items-center gap-x-1.5 text-xs text-slate-500">Cycle {{ cycle.cycle_number }}{% if review %} of {{ review.max_review_cycles }}{% endif %} · <span data-testid="cycle-state" class="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-slate-200">{{ cycle.state | replace("_", " ") }}</span></p>
+    <p class="mb-4 flex flex-wrap items-center gap-x-1.5 text-xs text-slate-400">Cycle {{ cycle.cycle_number }}{% if review %} of {{ review.max_review_cycles }}{% endif %} · <span data-testid="cycle-state" class="rounded-full bg-white/[0.08] px-2 py-0.5 font-mono text-slate-100">{{ cycle.state | replace("_", " ") }}</span></p>
     {% endif %}
     {% if decisions %}
     <ol data-testid="decision-history" class="space-y-3">
       {% for d in decisions | reverse %}
-      <li class="rounded-lg border border-slate-800 bg-slate-950/30 px-3.5 py-3">
-        <span class="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium {{ 'text-emerald-300' if d.decision == 'approve' else 'text-amber-300' }}">{{ icon("check" if d.decision == "approve" else "arrow-right", "h-3.5 w-3.5") }}{{ "Approved" if d.decision == "approve" else "Changes requested" }}</span>
-        <p class="mt-1 text-xs text-slate-400">by <span class="font-mono text-slate-300">{{ d.reviewer_id }}</span> · v{{ d.version }}</p>
+      <li class="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3.5">
+        <span class="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium {{ 'text-emerald-300' if d.decision == 'approve' else 'text-violet-300' }}">{{ icon("check" if d.decision == "approve" else "pencil", "h-4 w-4", "2") }}{{ "Approved" if d.decision == "approve" else "Changes requested" }}</span>
+        <p class="mt-1.5 text-xs text-slate-400">by <span class="font-mono text-slate-200">{{ d.reviewer_id }}</span> · v{{ d.version }}</p>
         <p class="mt-0.5 truncate font-mono text-[11px] text-slate-500" title="{{ d.decided_at | ts }}">{{ d.decided_at | ts_short }}</p>
-        {% if d.feedback %}<p class="mt-2 whitespace-pre-line rounded-md bg-amber-500/[0.06] px-2.5 py-2 text-xs leading-5 text-slate-200 ring-1 ring-inset ring-amber-500/20">{{ d.feedback }}</p>{% endif %}
+        {% if d.feedback %}<p class="mt-2.5 whitespace-pre-line rounded-lg bg-white/[0.04] px-3 py-2 text-xs leading-5 text-slate-100 ring-1 ring-inset ring-white/10">{{ d.feedback }}</p>{% endif %}
         {% set intent = intents.get(d.decision_id) %}
         {% if intent %}
-        <div data-testid="feedback-intent" data-status="{{ intent.agent_status }}" class="mt-2 rounded-md bg-slate-950/70 px-2.5 py-2 text-xs ring-1 ring-inset ring-slate-800">
-          <p class="text-slate-500">Interpreted ({{ intent.interpreter }}, {{ intent.agent_status }})</p>
-          {% if intent.summary_of_human_intent %}<p class="mt-1 leading-5 text-slate-300">{{ intent.summary_of_human_intent }}</p>{% endif %}
+        <div data-testid="feedback-intent" data-status="{{ intent.agent_status }}" class="mt-2.5 rounded-lg bg-black/30 px-3 py-2 text-xs ring-1 ring-inset ring-white/10">
+          <p class="text-slate-400">Interpreted ({{ intent.interpreter }}, {{ intent.agent_status }})</p>
+          {% if intent.summary_of_human_intent %}<p class="mt-1 leading-5 text-slate-200">{{ intent.summary_of_human_intent }}</p>{% endif %}
           {% for c in intent.requested_changes %}
           <p class="mt-1 font-mono text-[11px] text-slate-400"><span class="inline-flex flex-wrap items-center gap-1">{{ c.action | replace("_", " ") }}{{ icon("arrow-right", "h-3 w-3 text-slate-500") }}{{ c.target }}</span></p>
           {% else %}
-          <p class="mt-1 text-amber-300">No change could be identified; nothing was re-investigated.</p>
+          <p class="mt-1 text-sky-200">No change could be identified; nothing was re-investigated.</p>
           {% endfor %}
         </div>
         {% endif %}
         {% if d.decision == "approve" %}
         {% set sync = d.memory_sync_status %}
-        <div class="mt-2.5 flex items-center justify-between border-t border-slate-800/80 pt-2.5 text-xs">
-          <span class="text-slate-500">Memory sync</span>
-          <span data-testid="memory-sync" data-status="{{ sync }}" class="rounded-full px-2 py-0.5 ring-1 ring-inset {{ {'stored': 'bg-emerald-500/10 text-emerald-300 ring-emerald-500/40', 'pending': 'bg-sky-500/10 text-sky-300 ring-sky-500/40', 'failed': 'bg-rose-500/10 text-rose-300 ring-rose-500/40'}.get(sync, 'text-slate-300 ring-slate-600') }}">{{ sync | replace("_", " ") }}</span>
+        <div class="mt-3 flex items-center justify-between border-t border-white/10 pt-3 text-xs">
+          <span class="text-slate-400">Memory sync</span>
+          <span data-testid="memory-sync" data-status="{{ sync }}" class="rounded-full px-2.5 py-0.5 ring-1 ring-inset {{ {'stored': 'bg-emerald-500/10 text-emerald-300 ring-emerald-500/40', 'pending': 'bg-sky-500/10 text-sky-300 ring-sky-500/40', 'failed': 'bg-rose-500/10 text-rose-300 ring-rose-500/40'}.get(sync, 'text-slate-300 ring-white/20') }}">{{ sync | replace("_", " ") }}</span>
         </div>
         {% endif %}
       </li>
       {% endfor %}
     </ol>
     {% else %}
-    <p class="text-sm text-slate-400">No review decisions yet.</p>
-    <div class="mt-3 flex items-center justify-between border-t border-slate-800/80 pt-3 text-xs">
-      <span class="text-slate-500">Memory sync</span>
-      <span data-testid="memory-sync" data-status="not_requested" class="rounded-full px-2 py-0.5 text-slate-300 ring-1 ring-inset ring-slate-600">not requested</span>
+    <p class="text-sm text-slate-300">No review decisions yet.</p>
+    <div class="mt-4 flex items-center justify-between border-t border-white/10 pt-4 text-xs">
+      <span class="text-slate-400">Memory sync</span>
+      <span data-testid="memory-sync" data-status="not_requested" class="rounded-full px-2.5 py-0.5 text-slate-300 ring-1 ring-inset ring-white/20">not requested</span>
     </div>
     {% endif %}
     {% endcall %}
     {% include "_timeline.html.j2" %}
-    {% call card("Content", None, None, "database") %}
+    {% call card("Content", None, None, "database", "slate", "section") %}
     <dl class="space-y-3 text-xs">
-      <div><dt class="text-slate-500">Digest</dt><dd class="mt-0.5 break-all font-mono text-slate-300">{{ record.content_ref }}</dd></div>
-      <div><dt class="text-slate-500">F2 run</dt><dd class="mt-0.5 break-all font-mono text-slate-300">{{ record.source_investigation_run_id }}</dd></div>
-      <div><dt class="text-slate-500">F3 run</dt><dd class="mt-0.5 break-all font-mono text-slate-300">{{ record.source_correlation_run_id or "—" }}</dd></div>
+      <div><dt class="text-slate-400">Digest</dt><dd class="mt-1 break-all font-mono text-slate-200">{{ record.content_ref }}</dd></div>
+      <div><dt class="text-slate-400">F2 run</dt><dd class="mt-1 break-all font-mono text-slate-200">{{ record.source_investigation_run_id }}</dd></div>
+      <div><dt class="text-slate-400">F3 run</dt><dd class="mt-1 break-all font-mono text-slate-200">{{ record.source_correlation_run_id or "—" }}</dd></div>
     </dl>
-    <a href="/api/v1/reports/{{ this.report_id }}/versions/{{ this.version }}/report.md" class="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-sky-300 transition duration-150 ease-out hover:border-sky-500/50 hover:bg-sky-500/[0.06] hover:text-sky-200">{{ icon("download") }}Download Markdown</a>
+    <a href="/api/v1/reports/{{ this.report_id }}/versions/{{ this.version }}/report.md" class="mt-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 py-2 text-xs font-medium text-sky-200 transition duration-200 ease-out hover:border-sky-400/50 hover:bg-sky-400/10 hover:text-white">{{ icon("download", "h-4 w-4") }}Download Markdown</a>
     {% endcall %}
   </aside>
 </div>

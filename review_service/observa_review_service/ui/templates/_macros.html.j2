@@ -32,14 +32,51 @@
 
 {% macro status_pill(status, testid="status-pill") %}
 {% set styles = {
-  "pending_review": ("Pending review", "bg-amber-500/10 text-amber-300 ring-amber-500/40", "bg-amber-400 shadow-[0_0_6px_rgb(251_191_36/0.9)]"),
-  "approved": ("Approved", "bg-emerald-500/10 text-emerald-300 ring-emerald-500/40", "bg-emerald-400 shadow-[0_0_6px_rgb(52_211_153/0.9)]"),
-  "changes_requested": ("Changes requested", "bg-orange-500/10 text-orange-300 ring-orange-500/40", "bg-orange-400 shadow-[0_0_6px_rgb(251_146_60/0.9)]"),
-  "failed": ("Failed", "bg-rose-500/10 text-rose-300 ring-rose-500/40", "bg-rose-400 shadow-[0_0_6px_rgb(251_113_133/0.9)]"),
+  "pending_review": ("Pending review", "bg-sky-400/10 text-sky-100 ring-sky-300/30", "clock"),
+  "approved": ("Approved", "bg-emerald-500/10 text-emerald-300 ring-emerald-500/40 shadow-[0_0_14px_-4px_rgb(52_211_153/0.6)]", "check"),
+  "changes_requested": ("Changes requested", "bg-violet-500/10 text-violet-300 ring-violet-500/40 shadow-[0_0_14px_-4px_rgb(167_139_250/0.6)]", "pencil"),
+  "failed": ("Failed", "bg-rose-500/10 text-rose-300 ring-rose-500/40 shadow-[0_0_14px_-4px_rgb(251_113_133/0.6)]", "x"),
 } %}
-{% set label, cls, dot = styles.get(status, (status, "bg-slate-500/10 text-slate-300 ring-slate-500/30", "bg-slate-400")) %}
-<span data-testid="{{ testid }}" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium leading-none ring-1 ring-inset backdrop-blur-md {{ cls }}"><span class="h-1.5 w-1.5 rounded-full {{ dot }}" aria-hidden="true"></span>{{ label }}</span>
+{% set label, cls, glyph = styles.get(status, (status, "bg-slate-500/10 text-slate-300 ring-slate-500/30", "info")) %}
+<span data-testid="{{ testid }}" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium leading-none ring-1 ring-inset backdrop-blur-md {{ cls }}">{{ icon(glyph, "h-3.5 w-3.5", "2") }}{{ label }}</span>
 {% endmacro %}
+
+{# A dark glass tile holding a softly glowing icon, as in the reference cards. #}
+{% macro glow_icon(glyph, tone="slate", size="md") %}
+{% set tones = {
+  "amber": "text-amber-300 drop-shadow-[0_0_8px_rgb(251_191_36/0.75)]",
+  "emerald": "text-emerald-300 drop-shadow-[0_0_8px_rgb(52_211_153/0.75)]",
+  "orange": "text-orange-300 drop-shadow-[0_0_8px_rgb(251_146_60/0.75)]",
+  "rose": "text-rose-300 drop-shadow-[0_0_8px_rgb(251_113_133/0.75)]",
+  "sky": "text-sky-300 drop-shadow-[0_0_8px_rgb(56_189_248/0.75)]",
+  "violet": "text-violet-300 drop-shadow-[0_0_8px_rgb(167_139_250/0.75)]",
+  "slate": "text-slate-200 drop-shadow-[0_0_8px_rgb(226_232_240/0.45)]",
+} %}
+{% set box = "h-12 w-12 rounded-xl" if size == "md" else "h-9 w-9 rounded-lg" %}
+<span class="grid {{ box }} shrink-0 place-items-center border border-white/10 bg-white/[0.06] shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] {{ tones.get(tone, tones.slate) }}">{{ icon(glyph, "h-6 w-6" if size == "md" else "h-[18px] w-[18px]", "1.5") }}</span>
+{% endmacro %}
+
+{# Review status as colour, not text: one glyph and one glow colour per state (RGB triples for arbitrary Tailwind values). #}
+{% set STATUS_LOOK = {
+  "pending_review": ("Pending review", "warning", "251_191_36"),
+  "approved": ("Approved", "shield", "52_211_153"),
+  "changes_requested": ("Changes requested", "pencil", "167_139_250"),
+  "failed": ("Failed", "alert-circle", "251_113_133"),
+} %}
+
+{# The large square dark-glass tile of the dashboard cards. The icon stays near-white; the state shows as a soft
+   coloured under-glow and a lit lower edge. The label is kept for assistive tech and as a hover title. #}
+{% macro status_tile(status, testid="card-status", extra="") %}
+{% set label, glyph, rgb = STATUS_LOOK.get(status, (status | replace("_", " "), "document", "148_163_184")) %}
+<span data-testid="{{ testid }}" data-status="{{ status }}" role="img" aria-label="Status: {{ label }}{{ extra }}" title="{{ label }}{{ extra }}"
+      class="relative grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-2xl border border-white/10 bg-white/5 text-slate-50 backdrop-blur-xl shadow-[inset_0_1px_0_rgb(255_255_255/0.10),inset_0_-14px_22px_-14px_rgb({{ rgb }}/0.45),0_0_30px_-10px_rgb({{ rgb }}/0.5)]">
+  <span aria-hidden="true" class="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-gradient-to-r from-transparent via-[rgb({{ rgb }})] to-transparent opacity-90"></span>
+  <span class="drop-shadow-[0_0_10px_rgb({{ rgb }}/0.55)]">{{ icon(glyph, "h-7 w-7", "1.4") }}</span>
+</span>
+{% endmacro %}
+
+{# F1 severity as the P-scale the reference uses. #}
+{% macro severity_p(severity) %}{{ {"critical": "P1", "high": "P2", "medium": "P3", "low": "P4"}.get(severity, severity | upper) }}{% endmacro %}
 
 {% macro signal_badge(signal) %}
 {% set styles = {
@@ -58,31 +95,40 @@
 {% endif %}
 {% endmacro %}
 
-{# Evidence chips: green supports, rose contradicts, slate context; a dashed amber outline marks a reference that did not resolve. #}
+{# Evidence chips: one dark-glass chip; the relation is a small coloured dot (drawn by ::before) plus its word, so
+   colour is never the only signal: emerald supports, rose contradicts, a plain slate hairline for context. A reference
+   that did not resolve gets a dashed outline, a hollow dot and the word "unresolved"/"invalid". #}
 {% macro evidence_chip(link) %}
 {% set ref = "valid" if link.reference_valid is sameas true else ("invalid" if link.reference_valid is sameas false else "unresolved") %}
+{% set dot = "before:h-1.5 before:w-1.5 before:shrink-0 before:rounded-full before:content-['']" %}
 {% if ref != "valid" %}
-{% set cls = "border border-dashed border-amber-500/70 bg-amber-500/[0.06] text-amber-200 hover:border-amber-400 hover:bg-amber-500/10" %}
+{% set cls = "border border-dashed border-slate-500/70 bg-white/[0.02] text-slate-300 before:border before:border-slate-400 hover:border-slate-400 " ~ dot %}
 {% elif link.relation == "supports" %}
-{% set cls = "bg-emerald-600/15 text-emerald-200 ring-1 ring-inset ring-emerald-500/40 hover:bg-emerald-600/25 hover:ring-emerald-400/60" %}
+{% set cls = "bg-white/[0.04] text-slate-200 ring-1 ring-inset ring-white/10 before:bg-emerald-600 before:shadow-[0_0_6px_rgb(16_185_129/0.9)] hover:bg-white/[0.07] hover:ring-white/20 " ~ dot %}
 {% elif link.relation == "contradicts" %}
-{% set cls = "bg-rose-600/15 text-rose-200 ring-1 ring-inset ring-rose-500/45 hover:bg-rose-600/25 hover:ring-rose-400/60" %}
+{% set cls = "bg-white/[0.04] text-slate-200 ring-1 ring-inset ring-white/10 before:bg-rose-600 before:shadow-[0_0_6px_rgb(225_29_72/0.9)] hover:bg-white/[0.07] hover:ring-white/20 " ~ dot %}
 {% elif link.relation == "context_only" %}
-{% set cls = "border border-slate-600 bg-slate-800/70 text-slate-300 hover:border-slate-500 hover:bg-slate-700/70 hover:text-slate-100" %}
+{% set cls = "border border-slate-600/70 bg-white/[0.02] text-slate-300 before:bg-slate-500 hover:border-slate-500 " ~ dot %}
 {% else %}
-{% set cls = "bg-slate-900/70 text-slate-400 ring-1 ring-inset ring-slate-700 hover:text-slate-200" %}
+{% set cls = "bg-white/[0.02] text-slate-400 ring-1 ring-inset ring-white/10 before:bg-slate-600 hover:text-slate-200 " ~ dot %}
 {% endif %}
-<span data-relation="{{ link.relation }}" data-reference="{{ ref }}" title="{{ link.evidence_id }} · {{ link.relation }} · {{ link.support_status }} · reference {{ ref }}" class="inline-flex max-w-full cursor-default items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[11px] leading-none transition-colors duration-150 ease-out {{ cls }}">{% if ref != "valid" %}{{ icon("warning", "h-3 w-3 text-amber-400", "2") }}{% elif link.relation == "supports" %}{{ icon("check", "h-3 w-3 text-emerald-400", "2.5") }}{% elif link.relation == "contradicts" %}{{ icon("x", "h-3 w-3 text-rose-400", "2.5") }}{% endif %}<span class="truncate">{{ link.evidence_id.split("/")[-1] }}</span><span class="shrink-0 font-sans text-[10.5px] opacity-70">{{ link.relation | replace("_", " ") }}</span></span>
+<span data-relation="{{ link.relation }}" data-reference="{{ ref }}" title="{{ link.evidence_id }} · {{ link.relation }} · {{ link.support_status }} · reference {{ ref }}" class="inline-flex max-w-full cursor-default items-center gap-2 rounded-full px-2.5 py-1 font-mono text-[11px] leading-none backdrop-blur-md transition-colors duration-150 ease-out {{ cls }}"><span class="truncate">{{ link.evidence_id.split("/")[-1] }}</span><span class="shrink-0 font-sans text-[10.5px] text-slate-400">{{ link.relation | replace("_", " ") if ref == "valid" else ref }}</span></span>
 {% endmacro %}
 
-{# Frosted-glass panel. `glyph` names an icon from ICONS shown before the title. #}
-{% macro card(title, testid=None, meta=None, glyph=None) %}
-<section {% if testid %}data-testid="{{ testid }}" {% endif %}class="rounded-xl border border-slate-700/50 bg-slate-900/60 shadow-2xl shadow-black/40 backdrop-blur-md transition-colors duration-200 ease-out hover:border-slate-600/60">
-  <header class="flex items-center justify-between gap-3 border-b border-slate-700/40 px-5 py-4">
-    <h2 class="flex items-center gap-2.5 text-[15px] font-semibold text-slate-50">{% if glyph %}<span class="text-slate-400">{{ icon(glyph, "h-5 w-5") }}</span>{% endif %}{{ title }}</h2>
-    {% if meta %}<span class="font-mono text-[11px] text-slate-400">{{ meta }}</span>{% endif %}
+{# Floating glass panel. `glyph` is an icon from ICONS beside the heading.
+   variant="section": the same heading and spacing without its own surface, for sections inside one glass panel.
+   Deep frosted glass: dark base, a faint top-lit white gradient, a lit top edge, strong blur. Elevation is the
+   hairline + inner highlight; the outer shadow is short and offset, not a wide halo.
+   Headings carry a plain line icon (no glowing tile): the panels stop repeating one badge and the text leads.
+   `tone` is kept for call-site compatibility and no longer colours the icon. #}
+{% macro card(title, testid=None, meta=None, glyph=None, tone="slate", variant="glass") %}
+{% set surface = "relative rounded-2xl border border-white/[0.09] bg-slate-900/50 bg-gradient-to-b from-white/[0.075] via-white/[0.02] to-transparent shadow-[inset_0_1px_0_rgb(255_255_255/0.09),0_18px_40px_-24px_rgb(0_0_0/0.9)] backdrop-blur-2xl backdrop-saturate-150" if variant == "glass" else "" %}
+<section {% if testid %}data-testid="{{ testid }}" {% endif %}class="{{ surface }}">
+  <header class="flex items-baseline justify-between gap-4 {{ 'px-7 pt-7 sm:px-9 sm:pt-8' if variant == 'glass' else 'px-6 pt-6' }}">
+    <h2 class="flex min-w-0 items-center gap-3 font-serif {{ 'text-[1.6rem]' if variant == 'glass' else 'text-[1.3rem]' }} font-semibold leading-tight tracking-[-0.01em] text-slate-50">{% if glyph %}{{ icon(glyph, "h-5 w-5 text-slate-400", "1.5") }}{% endif %}<span class="min-w-0">{{ title }}</span></h2>
+    {% if meta %}<span class="shrink-0 font-mono text-[11px] text-slate-500">{{ meta }}</span>{% endif %}
   </header>
-  <div class="p-5">
+  <div class="{{ 'px-7 pb-7 pt-5 sm:px-9 sm:pb-9' if variant == 'glass' else 'px-6 pb-6 pt-4' }}">
   {{ caller() }}
   </div>
 </section>

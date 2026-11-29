@@ -2,20 +2,22 @@
 {% from "_macros.html.j2" import icon %}
 {% set n = this.version %}
 {% macro banner(state, tone, title) %}
+{# Slim dark-glass bars: the tone lives in the hairline and the icon only; the text stays light slate so every
+   state reads as part of one system. Rose is kept for real failures; "needs attention" is ice-blue, not amber. #}
 {% set tones = {
-  'sky': ('border-sky-500/35 bg-slate-950/65 text-sky-100', 'bg-sky-500/15 text-sky-300', 'arrow-right'),
-  'amber': ('border-amber-500/35 bg-slate-950/65 text-amber-100', 'bg-amber-500/15 text-amber-300', 'warning'),
-  'rose': ('border-rose-500/40 bg-slate-950/65 text-rose-100', 'bg-rose-500/15 text-rose-300', 'warning'),
-  'emerald': ('border-emerald-500/35 bg-slate-950/65 text-emerald-100', 'bg-emerald-500/15 text-emerald-300', 'check'),
-  'slate': ('border-slate-700/50 bg-slate-950/65 text-slate-300', 'bg-slate-800 text-slate-300', 'arrow-right'),
+  'sky': ('border-sky-300/20 text-slate-200', 'text-sky-300', 'arrow-right'),
+  'attention': ('border-sky-200/30 text-slate-100', 'text-sky-200', 'info'),
+  'rose': ('border-rose-400/30 text-slate-100', 'text-rose-300', 'warning'),
+  'emerald': ('border-emerald-400/25 text-slate-200', 'text-emerald-300', 'check'),
+  'slate': ('border-white/10 text-slate-300', 'text-slate-400', 'arrow-right'),
 } %}
 {% set box, badge, glyph = tones[tone] %}
 <div data-testid="cycle-banner" data-state="{{ state }}" role="status"
-     class="mb-6 flex items-start gap-3 rounded-xl border px-4 py-3.5 text-sm shadow-2xl shadow-black/30 backdrop-blur-md {{ box }}">
-  <span class="mt-px grid h-6 w-6 shrink-0 place-items-center rounded-md {{ badge }}">{{ icon(glyph, "h-3.5 w-3.5") }}</span>
+     class="mb-6 flex items-start gap-3.5 rounded-xl border bg-slate-950/60 px-5 py-3.5 text-sm backdrop-blur-2xl {{ box }}">
+  <span class="mt-1 shrink-0 {{ badge }}">{{ icon(glyph, "h-4 w-4", "1.75") }}</span>
   <div class="min-w-0">
-    <p class="font-medium leading-6">{{ title }}</p>
-    <div class="mt-0.5 text-[13px] leading-6 opacity-90">{{ caller() }}</div>
+    <p class="font-medium leading-6 text-slate-50">{{ title }}</p>
+    <div class="mt-0.5 text-[13px] leading-6 text-slate-300">{{ caller() }}</div>
   </div>
 </div>
 {% endmacro %}
@@ -34,7 +36,7 @@
     <code class="font-mono">POST /internal/v1/outbox/{{ delivery_failure.event_id }}/retry</code>.
     {% endcall %}
   {% elif s == "clarification_needed" %}
-    {% call banner(s, "amber", "Your feedback needs clarification") %}
+    {% call banner(s, "attention", "Your feedback needs clarification") %}
     The interpreter could not tell which finding, cause or recommendation should change, so nothing was re-investigated.
     Approve v{{ n }} or request changes again, naming what should change.
     {% endcall %}

@@ -3,8 +3,8 @@
 {% block title %}Sign in · OBSERVA review{% endblock %}
 {% block content %}
 <div class="mx-auto mt-10 max-w-md sm:mt-16">
-  <div class="rounded-xl border border-slate-700/50 bg-slate-900/60 shadow-2xl shadow-black/40 backdrop-blur-md p-6 sm:p-7">
-    <h1 class="text-lg font-semibold tracking-[-0.01em] text-slate-50">Reviewer sign-in</h1>
+  <div class="rounded-2xl border border-white/10 bg-slate-900/40 shadow-[0_24px_48px_-24px_rgb(0_0_0/0.8)] backdrop-blur-xl p-8 sm:p-10">
+    <h1 class="font-serif text-[2rem] font-semibold leading-tight text-slate-50">Reviewer sign-in</h1>
     <p class="mt-1.5 text-sm leading-6 text-slate-400">Paste your reviewer token. It is checked against a stored hash and never saved in the browser.</p>
     {% if not configured %}
     <p data-testid="login-unconfigured" class="mt-5 flex gap-2.5 rounded-lg border border-amber-500/35 bg-amber-500/[0.07] px-3.5 py-3 text-sm leading-6 text-amber-100">{{ icon("warning", "mt-1 h-4 w-4 text-amber-400") }}<span>Reviewer sign-in is not configured: install F6 and create <code class="font-mono text-xs">review_service/reviewers.json</code> from <code class="font-mono text-xs">reviewers.example.json</code>.</span></p>
