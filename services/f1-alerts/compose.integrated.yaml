@@ -1,0 +1,8 @@
+# Override applied only by the root compose.yaml (include: path: [docker-compose.yml, this file]).
+# In the integrated `observa` project the dummy app's telemetry services sit on its `observability` network
+# (observa_observability), so F1 joins that same network key instead of its standalone external `telemetry`
+# network (observa-dummy_observability), which Compose then drops as unused. Do not declare a network here:
+# a second key with the name observa_observability makes `docker compose up` fail on the network label check.
+services:
+  alerts:
+    networks: !override [observability]

@@ -1,0 +1,38 @@
+{% from "_macros.html.j2" import card, signal_badge, icon %}
+{% call card("Evidence register", "evidence-register", (content.evidence_register | length) ~ " references", "shield", "emerald") %}
+{% set ref_styles = {
+  "valid": ("Resolved", "text-emerald-300", "check"),
+  "invalid": ("Invalid", "text-rose-300", "warning"),
+  "unresolved": ("Unresolved", "text-slate-300", "warning"),
+} %}
+<div class="-mx-7 -mb-7 overflow-x-auto border-t border-white/10 sm:-mx-8 sm:-mb-8">
+  <table class="w-full min-w-[40rem] table-fixed text-left text-sm">
+    <colgroup><col class="w-40"><col class="w-24"><col class="w-36"><col class="w-28"><col></colgroup>
+    <thead class="bg-black/20 text-[11px] font-medium text-slate-400">
+      <tr class="border-b border-white/10">
+        <th scope="col" class="py-3 pl-7 pr-3 font-medium sm:pl-8">Evidence</th>
+        <th scope="col" class="px-3 py-2.5 font-medium">Signal</th>
+        <th scope="col" class="px-3 py-2.5 font-medium">Services</th>
+        <th scope="col" class="px-3 py-2.5 font-medium">Reference</th>
+        <th scope="col" class="py-3 pl-3 pr-7 font-medium sm:pr-8">Cited as</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-white/[0.06]">
+      {% for e in content.evidence_register %}
+      {% set label, cls, glyph = ref_styles[e.reference_status] %}
+      <tr class="align-top transition-colors duration-150 hover:bg-white/[0.03]">
+        <td class="py-3.5 pl-7 pr-3 font-mono text-[11px] text-slate-200 sm:pl-8" title="{{ e.evidence_id }}"><span class="block truncate">{{ e.evidence_id.split("/")[-1] }}</span><span class="block truncate text-slate-600">{{ (e.snapshot_id or "")[:14] }}</span></td>
+        <td class="px-3 py-3">{{ signal_badge(e.signal_type) }}</td>
+        <td class="px-3 py-3 text-xs text-slate-400">{{ e.services | join(", ") or "—" }}</td>
+        <td class="px-3 py-3 text-xs font-medium {{ cls }}"><span class="inline-flex items-center gap-1">{{ icon(glyph, "h-3.5 w-3.5") }}{{ label }}</span></td>
+        <td class="py-3.5 pl-3 pr-7 text-xs text-slate-400 sm:pr-8">
+          <div class="flex flex-wrap gap-x-3 gap-y-1">
+          {% for a in e.assessments %}<span>{{ a.claim_type | replace("_", " ") }} · <span class="{{ 'text-rose-300' if a.relation == 'contradicts' else 'text-slate-300' }}">{{ a.relation | replace("_", " ") }}</span>/{{ a.support_status }}</span>{% endfor %}
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endcall %}

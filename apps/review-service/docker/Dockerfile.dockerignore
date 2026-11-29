@@ -1,0 +1,27 @@
+**
+!services/f5-memory/pyproject.toml
+!services/f5-memory/observa/**/*.py
+!services/f2-investigation/pyproject.toml
+!services/f2-investigation/observa_investigation/**/*.py
+!libs/f7-reports/pyproject.toml
+!libs/f7-reports/observa_reports/**/*.py
+!libs/f6-hitl/pyproject.toml
+!libs/f6-hitl/observa_hitl/**/*.py
+!apps/review-service/pyproject.toml
+!apps/review-service/requirements.lock
+!apps/review-service/alembic.ini
+!apps/review-service/reviewers.example.json
+!apps/review-service/observa_review_service/**/*.py
+!apps/review-service/observa_review_service/migrations/script.py.mako
+!apps/review-service/observa_review_service/ui/templates/*.j2
+!apps/review-service/observa_review_service/ui/static/*.png
+!apps/review-service/fixtures/**/*.json
+
+# Runtime configuration and local state are supplied by Compose, never baked into the image.
+**/.env
+**/.env.*
+**/reviewers.json
+**/data
+**/*.sqlite3
+**/__pycache__
+**/*.egg-info

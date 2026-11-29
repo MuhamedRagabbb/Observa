@@ -1,0 +1,135 @@
+{# Shared visual vocabulary: icons, review-status pills, signal badges, claim-to-evidence chips and glass cards. #}
+
+{# One icon set (Heroicons outline geometry, 24px grid, 1.5 stroke) so every glyph shares weight and style. #}
+{% set ICONS = {
+  "warning": "M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z",
+  "alert-circle": "M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z",
+  "check": "M4.5 12.75l6 6 9-13.5",
+  "x": "M6 18L18 6M6 6l12 12",
+  "arrow-right": "M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3",
+  "arrow-left": "M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18",
+  "undo": "M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3",
+  "download": "M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3",
+  "document": "M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z",
+  "target": "M7.5 3.75H6A2.25 2.25 0 003.75 6v1.5M16.5 3.75H18A2.25 2.25 0 0120.25 6v1.5m0 9V18A2.25 2.25 0 0118 20.25h-1.5m-9 0H6A2.25 2.25 0 013.75 18v-1.5M15 12a3 3 0 11-6 0 3 3 0 016 0z",
+  "chart": "M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z",
+  "wrench": "M11.42 15.17L17.25 21A2.652 2.652 0 0021 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 11-3.586-3.586l6.837-5.63m5.108-.233c.55-.164 1.163-.188 1.743-.14a4.5 4.5 0 004.486-6.336l-3.276 3.277a3.004 3.004 0 01-2.25-2.25l3.276-3.276a4.5 4.5 0 00-6.336 4.486c.091 1.076-.071 2.264-.904 2.95l-.102.085m-1.745 1.437L5.909 7.5H4.5L2.25 3.75l1.5-1.5L7.5 4.5v1.409l4.26 4.26m-1.745 1.437l1.745-1.437m6.615 8.206L15.75 15.75M4.867 19.125h.008v.008h-.008v-.008z",
+  "shield": "M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z",
+  "versions": "M6.429 9.75L2.25 12l4.179 2.25m0-4.5l5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0L21.75 12l-4.179 2.25m0 0l4.179 2.25L12 21.75 2.25 16.5l4.179-2.25m11.142 0l-5.571 3-5.571-3",
+  "review": "M10.125 2.25h-4.5c-1.036 0-1.875.84-1.875 1.875v15.75c0 1.036.84 1.875 1.875 1.875h12.75c1.036 0 1.875-.84 1.875-1.875V11.25a9 9 0 00-9-9zM9 15l2.25 2.25L15 12",
+  "clock": "M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z",
+  "history": "M12 6v6h4.5M3.75 12a8.25 8.25 0 101.86-5.25M3.75 4.5v3.75h3.75",
+  "database": "M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375m16.5 0v3.75m-16.5-3.75v3.75m16.5 0v3.75C20.25 16.153 16.556 18 12 18s-8.25-1.847-8.25-4.125v-3.75m16.5 0c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125",
+  "calendar": "M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5",
+  "server": "M5.25 14.25h13.5m-13.5 0a3 3 0 01-3-3m3 3a3 3 0 100 6h13.5a3 3 0 100-6m-16.5-3a3 3 0 013-3h13.5a3 3 0 013 3m-19.5 0a4.5 4.5 0 01.9-2.7L5.737 5.1a3.375 3.375 0 012.7-1.35h7.126c1.062 0 2.062.5 2.7 1.35l2.587 3.45a4.5 4.5 0 01.9 2.7m0 0a3 3 0 01-3 3m0 3h.008v.008h-.008v-.008zm0-6h.008v.008h-.008v-.008zm-3 6h.008v.008h-.008v-.008zm0-6h.008v.008h-.008v-.008z",
+  "info": "M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z",
+  "pencil": "M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10",
+} %}
+
+{% macro icon(name, cls="h-3.5 w-3.5", stroke="1.5") %}
+<svg class="{{ cls }} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="{{ stroke }}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ ICONS[name] }}"/></svg>
+{% endmacro %}
+
+{% macro status_pill(status, testid="status-pill") %}
+{% set styles = {
+  "pending_review": ("Pending review", "bg-sky-400/10 text-sky-100 ring-sky-300/30", "clock"),
+  "approved": ("Approved", "bg-emerald-500/10 text-emerald-300 ring-emerald-500/40 shadow-[0_0_14px_-4px_rgb(52_211_153/0.6)]", "check"),
+  "changes_requested": ("Changes requested", "bg-violet-500/10 text-violet-300 ring-violet-500/40 shadow-[0_0_14px_-4px_rgb(167_139_250/0.6)]", "pencil"),
+  "failed": ("Failed", "bg-rose-500/10 text-rose-300 ring-rose-500/40 shadow-[0_0_14px_-4px_rgb(251_113_133/0.6)]", "x"),
+} %}
+{% set label, cls, glyph = styles.get(status, (status, "bg-slate-500/10 text-slate-300 ring-slate-500/30", "info")) %}
+<span data-testid="{{ testid }}" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium leading-none ring-1 ring-inset backdrop-blur-md {{ cls }}">{{ icon(glyph, "h-3.5 w-3.5", "2") }}{{ label }}</span>
+{% endmacro %}
+
+{# A dark glass tile holding a softly glowing icon, as in the reference cards. #}
+{% macro glow_icon(glyph, tone="slate", size="md") %}
+{% set tones = {
+  "amber": "text-amber-300 drop-shadow-[0_0_8px_rgb(251_191_36/0.75)]",
+  "emerald": "text-emerald-300 drop-shadow-[0_0_8px_rgb(52_211_153/0.75)]",
+  "orange": "text-orange-300 drop-shadow-[0_0_8px_rgb(251_146_60/0.75)]",
+  "rose": "text-rose-300 drop-shadow-[0_0_8px_rgb(251_113_133/0.75)]",
+  "sky": "text-sky-300 drop-shadow-[0_0_8px_rgb(56_189_248/0.75)]",
+  "violet": "text-violet-300 drop-shadow-[0_0_8px_rgb(167_139_250/0.75)]",
+  "slate": "text-slate-200 drop-shadow-[0_0_8px_rgb(226_232_240/0.45)]",
+} %}
+{% set box = "h-12 w-12 rounded-xl" if size == "md" else "h-9 w-9 rounded-lg" %}
+<span class="grid {{ box }} shrink-0 place-items-center border border-white/10 bg-white/[0.06] shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] {{ tones.get(tone, tones.slate) }}">{{ icon(glyph, "h-6 w-6" if size == "md" else "h-[18px] w-[18px]", "1.5") }}</span>
+{% endmacro %}
+
+{# Review status as colour, not text: one glyph and one glow colour per state (RGB triples for arbitrary Tailwind values). #}
+{% set STATUS_LOOK = {
+  "pending_review": ("Pending review", "warning", "251_191_36"),
+  "approved": ("Approved", "shield", "52_211_153"),
+  "changes_requested": ("Changes requested", "pencil", "167_139_250"),
+  "failed": ("Failed", "alert-circle", "251_113_133"),
+} %}
+
+{# The large square dark-glass tile of the dashboard cards. The icon stays near-white; the state shows as a soft
+   coloured under-glow and a lit lower edge. The label is kept for assistive tech and as a hover title. #}
+{% macro status_tile(status, testid="card-status", extra="") %}
+{% set label, glyph, rgb = STATUS_LOOK.get(status, (status | replace("_", " "), "document", "148_163_184")) %}
+<span data-testid="{{ testid }}" data-status="{{ status }}" role="img" aria-label="Status: {{ label }}{{ extra }}" title="{{ label }}{{ extra }}"
+      class="relative grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-2xl border border-white/10 bg-white/5 text-slate-50 backdrop-blur-xl shadow-[inset_0_1px_0_rgb(255_255_255/0.10),inset_0_-14px_22px_-14px_rgb({{ rgb }}/0.45),0_0_30px_-10px_rgb({{ rgb }}/0.5)]">
+  <span aria-hidden="true" class="pointer-events-none absolute inset-x-3 bottom-0 h-px bg-gradient-to-r from-transparent via-[rgb({{ rgb }})] to-transparent opacity-90"></span>
+  <span class="drop-shadow-[0_0_10px_rgb({{ rgb }}/0.55)]">{{ icon(glyph, "h-7 w-7", "1.4") }}</span>
+</span>
+{% endmacro %}
+
+{# F1 severity as the P-scale the reference uses. #}
+{% macro severity_p(severity) %}{{ {"critical": "P1", "high": "P2", "medium": "P3", "low": "P4"}.get(severity, severity | upper) }}{% endmacro %}
+
+{% macro signal_badge(signal) %}
+{% set styles = {
+  "logs": "bg-sky-500/10 text-sky-300 ring-sky-500/30",
+  "metrics": "bg-violet-500/10 text-violet-300 ring-violet-500/30",
+  "traces": "bg-teal-500/10 text-teal-300 ring-teal-500/30",
+} %}
+<span data-signal="{{ signal }}" class="inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[11px] font-medium uppercase tracking-wider ring-1 ring-inset {{ styles.get(signal, 'bg-slate-500/10 text-slate-300 ring-slate-500/30') }}">{{ signal or "unknown" }}</span>
+{% endmacro %}
+
+{% macro claim_kind(kind) %}
+{% if kind == "observation" %}
+<span class="inline-flex items-center rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-medium text-emerald-300 ring-1 ring-inset ring-emerald-500/25">Observed</span>
+{% else %}
+<span class="inline-flex items-center rounded-md bg-violet-500/10 px-1.5 py-0.5 text-[11px] font-medium text-violet-300 ring-1 ring-inset ring-violet-500/25">Inferred</span>
+{% endif %}
+{% endmacro %}
+
+{# Evidence chips: one dark-glass chip; the relation is a small coloured dot (drawn by ::before) plus its word, so
+   colour is never the only signal: emerald supports, rose contradicts, a plain slate hairline for context. A reference
+   that did not resolve gets a dashed outline, a hollow dot and the word "unresolved"/"invalid". #}
+{% macro evidence_chip(link) %}
+{% set ref = "valid" if link.reference_valid is sameas true else ("invalid" if link.reference_valid is sameas false else "unresolved") %}
+{% set dot = "before:h-1.5 before:w-1.5 before:shrink-0 before:rounded-full before:content-['']" %}
+{% if ref != "valid" %}
+{% set cls = "border border-dashed border-slate-500/70 bg-white/[0.02] text-slate-300 before:border before:border-slate-400 hover:border-slate-400 " ~ dot %}
+{% elif link.relation == "supports" %}
+{% set cls = "bg-white/[0.04] text-slate-200 ring-1 ring-inset ring-white/10 before:bg-emerald-600 before:shadow-[0_0_6px_rgb(16_185_129/0.9)] hover:bg-white/[0.07] hover:ring-white/20 " ~ dot %}
+{% elif link.relation == "contradicts" %}
+{% set cls = "bg-white/[0.04] text-slate-200 ring-1 ring-inset ring-white/10 before:bg-rose-600 before:shadow-[0_0_6px_rgb(225_29_72/0.9)] hover:bg-white/[0.07] hover:ring-white/20 " ~ dot %}
+{% elif link.relation == "context_only" %}
+{% set cls = "border border-slate-600/70 bg-white/[0.02] text-slate-300 before:bg-slate-500 hover:border-slate-500 " ~ dot %}
+{% else %}
+{% set cls = "bg-white/[0.02] text-slate-400 ring-1 ring-inset ring-white/10 before:bg-slate-600 hover:text-slate-200 " ~ dot %}
+{% endif %}
+<span data-relation="{{ link.relation }}" data-reference="{{ ref }}" title="{{ link.evidence_id }} · {{ link.relation }} · {{ link.support_status }} · reference {{ ref }}" class="inline-flex max-w-full cursor-default items-center gap-2 rounded-full px-2.5 py-1 font-mono text-[11px] leading-none backdrop-blur-md transition-colors duration-150 ease-out {{ cls }}"><span class="truncate">{{ link.evidence_id.split("/")[-1] }}</span><span class="shrink-0 font-sans text-[10.5px] text-slate-400">{{ link.relation | replace("_", " ") if ref == "valid" else ref }}</span></span>
+{% endmacro %}
+
+{# Floating glass panel. `glyph` is an icon from ICONS beside the heading.
+   variant="section": the same heading and spacing without its own surface, for sections inside one glass panel.
+   Deep frosted glass: dark base, a faint top-lit white gradient, a lit top edge, strong blur. Elevation is the
+   hairline + inner highlight; the outer shadow is short and offset, not a wide halo.
+   Headings carry a plain line icon (no glowing tile): the panels stop repeating one badge and the text leads.
+   `tone` is kept for call-site compatibility and no longer colours the icon. #}
+{% macro card(title, testid=None, meta=None, glyph=None, tone="slate", variant="glass") %}
+{% set surface = "relative rounded-2xl border border-white/[0.09] bg-slate-900/50 bg-gradient-to-b from-white/[0.075] via-white/[0.02] to-transparent shadow-[inset_0_1px_0_rgb(255_255_255/0.09),0_18px_40px_-24px_rgb(0_0_0/0.9)] backdrop-blur-2xl backdrop-saturate-150" if variant == "glass" else "" %}
+<section {% if testid %}data-testid="{{ testid }}" {% endif %}class="{{ surface }}">
+  <header class="flex items-baseline justify-between gap-4 {{ 'px-7 pt-7 sm:px-9 sm:pt-8' if variant == 'glass' else 'px-6 pt-6' }}">
+    <h2 class="flex min-w-0 items-center gap-3 font-serif {{ 'text-[1.6rem]' if variant == 'glass' else 'text-[1.3rem]' }} font-semibold leading-tight tracking-[-0.01em] text-slate-50">{% if glyph %}{{ icon(glyph, "h-5 w-5 text-slate-400", "1.5") }}{% endif %}<span class="min-w-0">{{ title }}</span></h2>
+    {% if meta %}<span class="shrink-0 font-mono text-[11px] text-slate-500">{{ meta }}</span>{% endif %}
+  </header>
+  <div class="{{ 'px-7 pb-7 pt-5 sm:px-9 sm:pb-9' if variant == 'glass' else 'px-6 pb-6 pt-4' }}">
+  {{ caller() }}
+  </div>
+</section>
+{% endmacro %}

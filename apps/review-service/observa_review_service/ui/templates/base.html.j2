@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en" class="dark h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>{% block title %}OBSERVA · Incident review{% endblock %}</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23020617'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%2338bdf8' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='2.2' fill='%23fbbf24'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="preload" as="image" href="/ui/static/bg.png">
+  <script src="https://cdn.tailwindcss.com/3.4.17?plugins=typography"></script>
+  <script>
+    tailwind.config = {
+      darkMode: "class",
+      theme: { extend: {
+        fontFamily: {
+          sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
+          serif: ["Cormorant Garamond", "Cormorant", "Georgia", "serif"],
+          mono: ["JetBrains Mono", "ui-monospace", "SFMono-Regular", "monospace"],
+        },
+        transitionTimingFunction: { out: "cubic-bezier(0.16, 1, 0.3, 1)" },
+      } },
+    };
+  </script>
+  <style>
+    /* Browser surfaces themed from the palette: selection, scrollbars, focus, caret, numerals. */
+    :root { color-scheme: dark; }
+    body { font-feature-settings: "cv11", "ss01"; }
+    ::selection { background: rgb(56 189 248 / 0.30); color: #f8fafc; }
+    * { scrollbar-width: thin; scrollbar-color: #334155 transparent; }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border: 2px solid #020617; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+    :focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+    .font-mono, time, td { font-variant-numeric: tabular-nums; }
+    a { text-underline-offset: 3px; }
+    textarea, input { caret-color: #38bdf8; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
+  </style>
+</head>
+<body class="min-h-full bg-slate-950 bg-cover bg-center bg-no-repeat bg-fixed font-sans text-slate-200 antialiased"
+      style="background-image: url('/ui/static/bg.png');">
+  {# Shading over the photograph: the silhouette stays lit at the top, panels below stay readable. #}
+  <div aria-hidden="true" class="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_50%_28%,rgb(2_6_23/0.05),rgb(2_6_23/0.55)_68%,rgb(2_6_23/0.8))]"></div>
+
+  {# Floating navigation pill. #}
+  <header class="fixed left-1/2 top-4 z-40 w-[min(76rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-full border border-white/10 bg-black/40 px-4 py-3 shadow-[0_8px_32px_-8px_rgb(0_0_0/0.6)] backdrop-blur-xl sm:px-6">
+    <div class="flex items-center justify-between gap-3">
+      <a href="/ui" class="group flex min-w-0 items-center gap-2 rounded-full sm:gap-3" aria-label="OBSERVA incident review, all reports">
+        <svg class="h-4 w-4 shrink-0 text-amber-300 sm:h-5 sm:w-5 drop-shadow-[0_0_6px_rgb(251_191_36/0.7)]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.5l1.6 7.1c.2.9.9 1.6 1.8 1.8l7.1 1.6-7.1 1.6c-.9.2-1.6.9-1.8 1.8L12 22.5l-1.6-7.1c-.2-.9-.9-1.6-1.8-1.8L1.5 12l7.1-1.6c.9-.2 1.6-.9 1.8-1.8L12 1.5z"/></svg>
+        <span class="font-serif text-[1.05rem] font-semibold uppercase leading-none tracking-[0.12em] text-slate-50 transition-colors duration-200 group-hover:text-white sm:text-[1.5rem] sm:tracking-[0.22em]">Observa</span>
+        <span class="hidden border-l border-white/10 pl-3 text-[11px] font-medium uppercase tracking-[0.2em] text-slate-400 md:inline">Incident review</span>
+      </a>
+      <nav class="flex shrink-0 items-center gap-1 text-sm" aria-label="Main">
+        <a href="/ui" class="rounded-full px-2 py-1.5 text-slate-300 transition duration-150 ease-out hover:bg-white/10 hover:text-white sm:px-3.5">Reports</a>
+        <a href="/docs" class="rounded-full px-2 py-1.5 text-slate-300 transition duration-150 ease-out hover:bg-white/10 hover:text-white sm:px-3.5">API</a>
+        {% if viewer %}
+        <span class="mx-1.5 hidden h-5 w-px bg-white/10 sm:block" aria-hidden="true"></span>
+        <span data-testid="signed-in-as" class="hidden items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono text-xs text-slate-300 sm:inline-flex"><span class="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgb(52_211_153/0.9)]" aria-hidden="true"></span>{{ viewer.reviewer_id }}</span>
+        <form method="post" action="/ui/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="cursor-pointer rounded-full px-2 py-1.5 text-slate-300 transition duration-150 ease-out hover:bg-white/10 hover:text-white sm:px-3.5">Sign out</button></form>
+        {% elif sign_in_configured %}
+        <a href="/ui/login" class="ml-1 rounded-full border border-sky-400/40 bg-sky-500/10 px-4 py-1.5 font-medium text-sky-200 transition duration-150 ease-out hover:border-sky-300 hover:bg-sky-500/20 hover:text-white">Sign in</a>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+
+  <main class="relative mx-auto max-w-[88rem] px-4 pb-16 pt-28 sm:px-6 lg:px-8 lg:pt-32">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

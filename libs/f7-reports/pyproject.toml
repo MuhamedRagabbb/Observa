@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "observa-reports"
+version = "0.1.0"
+description = "OBSERVA F7: incident report assembly, presentation and immutable versioning"
+requires-python = ">=3.12"
+dependencies = [
+    "observa-investigation==0.1.0",
+    "pydantic==2.14.4",
+    # Transitive: observa_investigation imports its LangGraph orchestrator on package import,
+    # but services/f2-investigation/pyproject.toml declares no dependencies yet. Drop once F2 declares it.
+    "langgraph==1.2.24",
+]
+
+[project.optional-dependencies]
+test = ["pytest==9.2.0", "observa-testkit==0.1.0"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["observa_reports*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

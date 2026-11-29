@@ -12,8 +12,8 @@ As of 2026-11-26:
   implements their `MemorySink` port and was run against their review service locally.
 - F4 has no code. F5 offers a read connection point shaped after what F7 expects from F4.
 
-The F5 code is on the `F5_Incident_knowledge_memory` branch: `observa/f5_memory/`, with
-tests in `tests/` and fake data in `fixtures/`. What each team needs to do is in
+The F5 code is on the `F5_Incident_knowledge_memory` branch: `services/f5-memory/observa/f5_memory/`, with
+tests in `services/f5-memory/tests/` and fake data in `fixtures/`. What each team needs to do is in
 "Requests to other features" below.
 
 Every shape owned by another feature is that team's **proposal** until it is merged into
@@ -65,8 +65,8 @@ the evidence still missing belongs to Feature 3.
 
 ## Integration guide
 
-All code is Python 3.11+ standard library, in `observa/f5_memory/`. Import from the
-repository root (`from observa.f5_memory ... import ...`). Every read result is the envelope
+All code is Python 3.11+ standard library, in `services/f5-memory/observa/f5_memory/`. Install it
+(`pip install -e services/f5-memory`, or `scripts/dev-install`) and import `from observa.f5_memory ... import ...`. Every read result is the envelope
 above; every item has `knowledge_origin: "historical"` and a `relevance_basis` with a
 `caveat`. `ranking_score` only orders results; it is not a probability.
 
@@ -87,7 +87,7 @@ as a shared service. F1's own root cause and hypotheses are not used.
 
 F1 needs to change nothing to be read. Tested read-only against the five real incident
 files (four incidents, one captured both open and resolved) in
-`alert-detection-grouping/examples/live-docker/`. F1's titles share fixed wording
+`services/f1-alerts/examples/live-docker/`. F1's titles share fixed wording
 ("Observed ... symptoms in ..."), so memory ignores that wording; the alert rule names in
 `alert_terms` are what make a match possible before F2 has run.
 
@@ -103,7 +103,7 @@ result = check_memory_for_investigation(memory, context, investigation_result)
 searches on each finding's `claim` and `indicator`; it stores nothing from the current
 incident. F2's newer `IncidentV1` (on its branch) uses the same field names as `context`
 (not tested yet). Tested against F2's example results,
-`investigation/fixtures/investigation_result_*.json`.
+`services/f2-investigation/fixtures/investigation_result_*.json`.
 
 ### F3: correlation
 
@@ -127,7 +127,7 @@ result = correlate(investigations[0].model_dump(), memory_lookup=lookup, history
 ```
 
 In F3's Docker worker this is the `correlate(...)` call in
-`correlation_agent/docker/run.py` (`correlate_with_follow_up`), which today passes no
+`services/f3-correlation/correlation_agent/docker/run.py` (`correlate_with_follow_up`), which today passes no
 `memory_lookup`, so memory is always empty in the running pipeline.
 
 Limits of this adapter, all caused by the current signature:
@@ -170,7 +170,7 @@ from observa.f5_memory.f6_handoff import HttpReviewServiceClient, IncidentMemory
 
 sink = IncidentMemorySink.connect("data/incident-memory-v3.sqlite3",
                                   HttpReviewServiceClient("http://127.0.0.1:8095", viewer_token))
-relay = build_relay(settings, engine, memory_sink=sink)   # review_service/observa_review_service/worker.py
+relay = build_relay(settings, engine, memory_sink=sink)   # apps/review-service/observa_review_service/worker.py
 ```
 
 `store` returns `None` when the version is stored, or was already stored with the same
@@ -221,7 +221,8 @@ was a scratch database and was not kept.
 ## Commands
 
 ```bash
-python3 -m unittest discover -s tests -v
+python3 -m pip install -e libs/testkit -e services/f5-memory   # once, from the repository root
+python3 -m unittest discover -s services/f5-memory/tests -t services/f5-memory -v
 python3 -m observa.f5_memory --db /tmp/f5-demo.sqlite3 seed-demo
 python3 -m observa.f5_memory --db /tmp/f5-demo.sqlite3 search "connection pool timeout" --service orders-service
 python3 -m observa.f5_memory --db /tmp/f5-demo.sqlite3 history INC-201

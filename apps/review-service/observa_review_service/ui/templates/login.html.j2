@@ -1,0 +1,25 @@
+{% extends "base.html.j2" %}
+{% from "_macros.html.j2" import icon %}
+{% block title %}Sign in · OBSERVA review{% endblock %}
+{% block content %}
+<div class="mx-auto mt-10 max-w-md sm:mt-16">
+  <div class="rounded-2xl border border-white/10 bg-slate-900/40 shadow-[0_24px_48px_-24px_rgb(0_0_0/0.8)] backdrop-blur-xl p-8 sm:p-10">
+    <h1 class="font-serif text-[2rem] font-semibold leading-tight text-slate-50">Reviewer sign-in</h1>
+    <p class="mt-1.5 text-sm leading-6 text-slate-400">Paste your reviewer token. It is checked against a stored hash and never saved in the browser.</p>
+    {% if not configured %}
+    <p data-testid="login-unconfigured" class="mt-5 flex gap-2.5 rounded-lg border border-amber-500/35 bg-amber-500/[0.07] px-3.5 py-3 text-sm leading-6 text-amber-100">{{ icon("warning", "mt-1 h-4 w-4 text-amber-400") }}<span>Reviewer sign-in is not configured: install F6 and create <code class="font-mono text-xs">apps/review-service/reviewers.json</code> from <code class="font-mono text-xs">reviewers.example.json</code>.</span></p>
+    {% else %}
+    {% if error %}
+    <p data-testid="login-error" role="alert" class="mt-5 flex gap-2.5 rounded-lg border border-rose-500/40 bg-rose-500/[0.08] px-3.5 py-3 text-sm text-rose-100">{{ icon("x", "mt-0.5 h-4 w-4 text-rose-400") }}<span>{{ error }}</span></p>
+    {% endif %}
+    <form method="post" action="/ui/login" class="mt-6 flex flex-col gap-2">
+      <label for="token" class="text-xs font-medium text-slate-300">Reviewer token</label>
+      <input id="token" name="token" type="password" autocomplete="current-password" required
+             class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 font-mono text-sm text-slate-100 transition duration-150 ease-out placeholder:text-slate-600 hover:border-slate-600 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30">
+      <input type="hidden" name="next" value="{{ next or '/ui' }}">
+      <button type="submit" class="mt-4 rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition duration-150 ease-out hover:bg-sky-400 active:bg-sky-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900">Sign in</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

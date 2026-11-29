@@ -1,0 +1,31 @@
+{% from "_macros.html.j2" import card %}
+{% call card("Incident timeline", "timeline", "UTC", "history", "slate", "section") %}
+{% set events = content.timeline.events %}
+{# A softly lit ice-blue rail; each event a small node: sky for the start, pale ice for alerts, slate for
+   "last seen", emerald for the end. The first node is an open ring. No amber. #}
+<ol class="relative space-y-5 before:absolute before:bottom-2 before:left-[7px] before:top-2 before:w-px before:bg-gradient-to-b before:from-sky-300/70 before:via-sky-400/40 before:to-slate-600/10 before:shadow-[0_0_8px_rgb(56_189_248/0.35)] before:content-['']">
+  {% for e in events %}
+  {% set tone = {"incident_started": ("sky", "rgb(56_189_248/0.7)"), "alert_raised": ("ice", "rgb(186_230_253/0.55)"), "alert_last_seen": ("slate", "rgb(148_163_184/0.4)"), "incident_ended": ("emerald", "rgb(52_211_153/0.7)")}[e.kind] %}
+  {% set color = {"sky": "bg-sky-400 border-sky-300", "ice": "bg-sky-100 border-sky-100", "slate": "bg-slate-400 border-slate-300", "emerald": "bg-emerald-400 border-emerald-300"}[tone[0]] %}
+  <li class="relative pl-8">
+    {% if loop.first %}
+    <span aria-hidden="true" class="absolute left-0 top-1 h-[15px] w-[15px] rounded-full border-2 {{ color.split(' ')[1] }} bg-slate-950" style="box-shadow: 0 0 10px 1px {{ tone[1] | replace('_', ' ') }};"></span>
+    {% else %}
+    <span aria-hidden="true" class="absolute left-[3px] top-1.5 h-[9px] w-[9px] rounded-full {{ color.split(' ')[0] }}" style="box-shadow: 0 0 8px 1px {{ tone[1] | replace('_', ' ') }};"></span>
+    {% endif %}
+    <time data-testid="timeline-time" class="block font-mono text-[11px] text-slate-400">{{ e.at | ts }}</time>
+    <p class="mt-1 text-sm leading-6 text-slate-200">{{ e.description }}</p>
+  </li>
+  {% endfor %}
+</ol>
+{% if content.timeline.untimed %}
+<div class="mt-5 border-t border-white/10 pt-4">
+  <p class="mb-2 text-xs font-medium text-slate-400">Known events without a recorded time</p>
+  <ul class="space-y-1.5">
+    {% for e in content.timeline.untimed %}
+    <li class="text-sm text-slate-400"><span class="font-mono text-xs text-slate-500">{{ e.ref }}</span> · {{ e.description }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{% endcall %}

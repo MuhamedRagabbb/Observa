@@ -49,9 +49,17 @@ docs/superpowers/
 docs/project-reference/
 docs/design/
 
+# OBSERVA review service (F6/F7): local reviewer tokens and the SQLite database
+apps/review-service/reviewers.json
+apps/review-service/data/
+*.egg-info/
+
 # Local feature notes
-/correlation_agent/RECENT_CHANGES.md
+/services/f3-correlation/correlation_agent/RECENT_CHANGES.md
 /docs/F1-alert-detection-grouping.md
 /docs/F2-multi-signal-investigation.md
 /docs/F3-correlation.md
 /docs/README.md
+
+# Local design reference images (not part of the product)
+design_references/
