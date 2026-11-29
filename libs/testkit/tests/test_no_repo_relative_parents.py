@@ -10,12 +10,12 @@ import subprocess
 from observa_testkit import repo_root
 
 PATTERN = re.compile(r"Path\(__file__\)(?:\.resolve\(\))?\.(?:parents\[(\d+)\]|parent\.parent)")
-SKIP_TOP_LEVEL = {"dummy-app"}  # own environment and its own phase (Phase 5)
+SKIP_PREFIXES = ("apps/dummy-app/",)  # own environment and its own test suite
 
 
 def _tracked_python_files(root):
     listing = subprocess.run(["git", "ls-files", "*.py"], cwd=root, capture_output=True, text=True, check=True)
-    return [line for line in listing.stdout.splitlines() if line.split("/")[0] not in SKIP_TOP_LEVEL]
+    return [line for line in listing.stdout.splitlines() if not line.startswith(SKIP_PREFIXES)]
 
 
 def test_no_file_escapes_its_top_level_folder_by_counting_parents():

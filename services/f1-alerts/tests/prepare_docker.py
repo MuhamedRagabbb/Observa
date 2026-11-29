@@ -6,8 +6,10 @@ import re
 import subprocess
 import uuid
 
+from observa_testkit import repo_root
+
 ROOT = Path(__file__).resolve().parents[1]
-DUMMY = ROOT.parent / "dummy-app"
+DUMMY = repo_root() / "apps" / "dummy-app"
 
 
 def main():

@@ -4,7 +4,7 @@ The Compose stack waits for PostgreSQL, applies the service migrations and then 
 
 ## Run the isolated verifier
 
-From `dummy-app/`, with Python and Docker Compose available:
+From `apps/dummy-app/`, with Python and Docker Compose available:
 
 ```sh
 docker build -t observa-dummy:startup-validation .
@@ -18,4 +18,4 @@ The verifier creates a separate Compose project with fresh volumes, its own jour
 - Restarting the stack preserves orders and migration history.
 - Failed database setup prevents the dependent checkout services from starting.
 
-Inspect the run's `result.json` under `dummy-app/test-results/` for completed checks and any error. The verifier retains the test volumes for inspection. A successful migration by itself only verifies the database setup step.
+Inspect the run's `result.json` under `apps/dummy-app/test-results/` for completed checks and any error. The verifier retains the test volumes for inspection. A successful migration by itself only verifies the database setup step.

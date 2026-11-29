@@ -160,7 +160,7 @@ def _included_files(root_compose):
 def test_root_compose_includes_the_integrated_file_and_keeps_its_other_includes(root_compose):
     included = _included_files(root_compose)
     assert "apps/review-service/compose.integrated.yaml" in included
-    assert {"dummy-app/docker-compose.yml", "services/f1-alerts/docker-compose.yml"} <= set(included)
+    assert {"apps/dummy-app/docker-compose.yml", "services/f1-alerts/docker-compose.yml"} <= set(included)
 
 
 # ---- PR #35 review, issue 3: F1's telemetry network, standalone and integrated -------------------------
@@ -176,7 +176,7 @@ def _load(rel):
 def test_standalone_f1_joins_the_dummy_apps_own_observability_network():
     """The README's standalone run (dummy app up, then F1 as its own project) must land F1 on the network
     where prometheus, loki and jaeger live: the dummy app project's `observability` network."""
-    dummy = _load("dummy-app/docker-compose.yml")
+    dummy = _load("apps/dummy-app/docker-compose.yml")
     for service in ("prometheus", "loki", "jaeger"):
         assert "observability" in dummy["services"][service]["networks"], service
     expected = f"{dummy['name']}_observability"  # observa-dummy_observability

@@ -4,7 +4,7 @@ A local checkout system for testing incident detection. The gateway, orders, inv
 
 ## Start
 
-From `dummy-app/`, with Docker Compose v2:
+From `apps/dummy-app/`, with Docker Compose v2:
 
 ```sh
 docker compose up --build -d
@@ -21,7 +21,7 @@ Compose starts PostgreSQL, applies schema migrations and then starts the checkou
 | [Prometheus](http://127.0.0.1:9090/) and [Jaeger](http://127.0.0.1:16686/) | Query metrics and inspect distributed traces |
 | [Gateway API](http://127.0.0.1:8000/docs) and [controller API](http://127.0.0.1:8090/docs) | Browse endpoints and request schemas |
 
-Compose binds published ports to loopback. Use [.env.example](.env.example) to customize ports, credentials, sampling or traffic. On Linux, set `LOCAL_UID` and `LOCAL_GID` to the account that owns the bind-mounted journal. On Windows, the Docker Desktop defaults work. To follow a fault through detection and reporting, start the other two Compose projects in the [Observa quickstart](../README.md#run-locally).
+Compose binds published ports to loopback. Use [.env.example](.env.example) to customize ports, credentials, sampling or traffic. On Linux, set `LOCAL_UID` and `LOCAL_GID` to the account that owns the bind-mounted journal. On Windows, the Docker Desktop defaults work. To follow a fault through detection and reporting, start the other two Compose projects in the [Observa quickstart](../../README.md#run-locally).
 
 ## Fault experiments
 
@@ -86,7 +86,7 @@ Use a log's `trace_id` to open the request in Jaeger. Prometheus retains 24 hour
 
 ## Isolated Docker preview
 
-Use the preview to exercise the UI or run fault tests alongside the normal stack. It has separate ports, volumes, an image tag and a journal. From `dummy-app/` in PowerShell:
+Use the preview to exercise the UI or run fault tests alongside the normal stack. It has separate ports, volumes, an image tag and a journal. From `apps/dummy-app/` in PowerShell:
 
 ```powershell
 Remove-Item Env:COMPOSE_PROJECT_NAME -ErrorAction SilentlyContinue
@@ -98,7 +98,7 @@ Open the [preview storefront](http://127.0.0.1:18000/) or [preview operator](htt
 
 ## Tests and maintenance
 
-From `dummy-app/`, create a Python 3.12 virtual environment, activate it and install the development dependencies:
+From `apps/dummy-app/`, create a Python 3.12 virtual environment, activate it and install the development dependencies:
 
 ```sh
 python -m venv .venv
@@ -108,7 +108,7 @@ python -m pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-Use `npm run verify` in `web/` for React type checks and unit tests. After an API change, run `python -m scripts.export_openapi` from `dummy-app/` and `npm run gen:api` from `web/`.
+Use `npm run verify` in `web/` for React type checks and unit tests. After an API change, run `python -m scripts.export_openapi` from `apps/dummy-app/` and `npm run gen:api` from `web/`.
 
 - [Browser tests](web/e2e/README.md) cover the storefront and operator with fixtures, the real controller or an isolated preview.
 - [Startup checks](tests/startup/README.md) exercise migrations, a fresh checkout and restart behaviour.

@@ -15,5 +15,5 @@ The repository grew one top-level folder per feature, each with its own way of b
 
 ## Consequences
 
-- The move is phased (plan: `.superpowers/plans/monorepo-structure-plan.md`, local); `dummy-app` moves last because the live stack runs from its folder.
+- The move is phased (plan: `.superpowers/plans/monorepo-structure-plan.md`, local); `dummy-app` moved last (Phase 5, to `apps/dummy-app`) because the live stack runs from its folder: a checkout that takes this layout must recreate the live stack from `apps/dummy-app` (the Compose project name `observa-dummy` is explicit, so its volumes and network keep their names).
 - `git mv` of a whole folder also moves its git-ignored local state (`.env`, `reviewers.json`, `data/`, `runs/`, `reports/`); Phases 2–3 checked each file's hash after the move. State outside a moved folder (the root `data/` that Compose mounts) stays where it is.

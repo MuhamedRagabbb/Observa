@@ -4,7 +4,7 @@ F1 reads metrics from Prometheus, logs from Loki and traces from Jaeger. It dete
 
 ## Run with Docker
 
-Start the [dummy app](../../dummy-app/README.md) first. From the `services/f1-alerts` directory, run:
+Start the [dummy app](../../apps/dummy-app/README.md) first. From the `services/f1-alerts` directory, run:
 
 ```powershell
 docker compose up --build -d
