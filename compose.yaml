@@ -26,7 +26,9 @@ services:
         condition: service_started
       memory-init:
         condition: service_completed_successfully
-    networks: [default, telemetry]
+    # `observability` is the dummy app's network (observa_observability here), where prometheus, loki and jaeger
+    # run. Never declare a second key with that Docker name: `up` then fails on Compose's network label check.
+    networks: [default, observability]
     environment:
       OBSERVA_MEMORY_DB: /memory/incident-memory-v3.sqlite3
       LOKI_URL: http://loki:3100
@@ -86,7 +88,3 @@ services:
       - ./services/f1-alerts/reports:/reports:ro
       - ./services/f3-correlation/correlation_agent/runs:/runs
       - ./data:/memory:ro
-networks:
-  telemetry:
-    external: false
-    name: ${OBSERVABILITY_NETWORK:-observa_observability}

@@ -169,8 +169,23 @@ F1_COMPOSE = "services/f1-alerts/docker-compose.yml"
 F1_INTEGRATED = "services/f1-alerts/compose.integrated.yaml"
 
 
+class _ComposeLoader(yaml.SafeLoader):
+    """safe_load plus Compose's merge tags (`!override`, `!reset`), which keep the tagged value."""
+
+
+def _compose_tag(loader, _suffix, node):
+    if isinstance(node, yaml.SequenceNode):
+        return loader.construct_sequence(node)
+    if isinstance(node, yaml.MappingNode):
+        return loader.construct_mapping(node)
+    return loader.construct_scalar(node)
+
+
+_ComposeLoader.add_multi_constructor("!", _compose_tag)
+
+
 def _load(rel):
-    return yaml.safe_load((REPO / rel).read_text(encoding="utf-8"))
+    return yaml.load((REPO / rel).read_text(encoding="utf-8"), Loader=_ComposeLoader)
 
 
 def test_standalone_f1_joins_the_dummy_apps_own_observability_network():
@@ -184,12 +199,16 @@ def test_standalone_f1_joins_the_dummy_apps_own_observability_network():
         "external": True, "name": "${OBSERVABILITY_NETWORK:-" + expected + "}"}
 
 
-def test_integrated_root_project_overrides_f1_onto_its_own_shared_network(root_compose):
+def test_integrated_root_project_overrides_f1_onto_the_dummy_apps_network(root_compose):
+    """In the root project F1 joins the dummy app's own `observability` network key. A second key with the same
+    Docker name (the old `telemetry: name: observa_observability`) makes `docker compose up` fail: Compose labels
+    each network with its key, so the second key finds the first key's label."""
     [entry] = [e for e in root_compose["include"] if isinstance(e, dict) and F1_COMPOSE in e["path"]]
     assert entry["path"] == [F1_COMPOSE, F1_INTEGRATED]  # the override is applied after F1's own file
-    override = _load(F1_INTEGRATED)["networks"]["telemetry"]
-    assert override == root_compose["networks"]["telemetry"]  # the network the root project itself creates
-    assert override["external"] is False and override["name"].endswith(":-observa_observability}")
+    override = _load(F1_INTEGRATED)
+    assert override["services"]["alerts"]["networks"] == ["observability"]
+    assert "networks" not in override  # it references the dummy app's key; it never defines a second one
+    assert "telemetry" not in root_compose.get("networks", {})
 
 
 def _resolved(*args, cwd):
@@ -215,11 +234,12 @@ def test_compose_resolves_f1_to_the_right_network_standalone_and_integrated():
     assert standalone["networks"]["telemetry"]["external"] is True
     assert "telemetry" in standalone["services"]["alerts"]["networks"]
     integrated = _resolved("-f", "compose.yaml", cwd=REPO)
-    assert integrated["networks"]["telemetry"]["name"] == "observa_observability"
-    assert not integrated["networks"]["telemetry"].get("external", False)
-    assert "telemetry" in integrated["services"]["alerts"]["networks"]
-    assert integrated["networks"]["observability"]["name"] == "observa_observability"  # where the dummy app's
-    # prometheus/loki/jaeger sit in the root project: F1's telemetry network is that same Docker network
+    names = [n["name"] for n in integrated["networks"].values()]
+    assert len(names) == len(set(names)), names  # one key per Docker network, or `up` fails on the label check
+    assert integrated["networks"]["observability"]["name"] == "observa_observability"
+    assert not integrated["networks"]["observability"].get("external", False)
+    for service in ("alerts", "investigate", "review-reinvestigate", "prometheus", "loki", "jaeger"):
+        assert "observability" in integrated["services"][service]["networks"], service
 
 
 def test_integrated_file_defines_the_four_review_services(integrated):
@@ -291,7 +311,7 @@ def test_reinvestigate_service_runs_f2_with_a_long_enough_lease(integrated):
     [f3_env] = [v for v in service["volumes"] if isinstance(v, dict) and v["target"] == "/app/services/f3-correlation/correlation_agent/.env"]
     assert f3_env["source"] == "../../services/f3-correlation/correlation_agent/.env" and f3_env["type"] == "bind"
     assert f3_env["read_only"] is True and f3_env["bind"]["create_host_path"] is False
-    assert set(service["networks"]) == {"default", "telemetry"}
+    assert set(service["networks"]) == {"default", "observability"}
     mounts = _mounts(service)
     assert mounts["/reports"] is True and mounts["/runs"] is False and mounts["/memory"] is True
     assert service["depends_on"]["memory-init"]["condition"] == "service_completed_successfully"

@@ -99,7 +99,7 @@ services:
         exec python -m observa_review_service.worker "$$@"
       - review-reinvestigate
     command: ["--loop", "--interval", "2", "--events", "reinvestigation"]
-    networks: [default, telemetry]
+    networks: [default, observability]  # the dummy app's network (prometheus, loki), as for `investigate`
     volumes:
       - *review-data
       - type: bind
