@@ -6,8 +6,9 @@ F4 **never** assembles final incident reports (`create_final_detailed_report` be
 
 ## Pipeline stages
 
-1. **`generate_recommendation_options` (F4-US-01)**
-- Uses LangChain `ChatOpenAI` with Groq (`openai/gpt-oss-120b` via `GROQ_API_KEY` / `LLM_API_KEY`) when configured, or deterministic rule-based generation (`use_llm=False` / `--no-llm`).
+1. **F3-style tool-calling generation graph (F4-US-01)**
+- Prepares a normalized F3/F5 context, then uses a LangChain agent with a required single `SubmitRecommendations` tool call, matching the F3 graph's bounded tool-calling pattern.
+- Uses Groq (`openai/gpt-oss-120b` via `GROQ_API_KEY` / `LLM_API_KEY`) when configured, or deterministic rule-based generation when no provider is configured / `--no-llm` is selected.
    - Generates `remediation`, `verification`, and `investigation` options with stable `REC-...` IDs, expected impact, risks/caveats, and candidate links.
    - When F3 status is `inconclusive` or `leading_candidate_id` is `null`, blocks remediation generation and emits only grounded `verification`/`investigation` options (or `[]` if no gaps/observations warrant one).
    - Consumes F5 `search_approved_incidents` safely (`ok + []` vs `failed`), treating historical incidents as secondary context only.
