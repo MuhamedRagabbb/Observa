@@ -14,6 +14,9 @@ services:
       dockerfile: services/f3-correlation/correlation_agent/docker/Dockerfile
     network_mode: none
     restart: "no"
+    # It creates the F5 database that review-worker (uid 10001) then writes: create it as that uid, or the file
+    # is root-owned 0644 and every F5 write fails with "attempt to write a readonly database".
+    user: "10001"
     entrypoint:
       - python
       - -c

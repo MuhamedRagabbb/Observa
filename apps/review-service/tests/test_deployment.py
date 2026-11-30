@@ -289,6 +289,15 @@ def test_every_writer_of_the_shared_runs_folder_runs_as_the_review_uid(integrate
         assert writers[name].get("user") == "10001", name  # the review images already run as uid 10001
 
 
+def test_every_writer_of_the_f5_memory_runs_as_the_review_uid(integrated, root_compose):
+    """memory-init creates the F5 database; review-worker (uid 10001) is its only writer afterwards. A root-run
+    memory-init leaves a root-owned 0644 file: `sqlite3.OperationalError: attempt to write a readonly database`."""
+    writers = {name: s for name, s in {**root_compose["services"], **integrated["services"]}.items()
+               if _mounts(s).get("/memory") is False}
+    assert set(writers) == {"memory-init", "review-worker"}
+    assert writers["memory-init"].get("user") == "10001"  # review-worker's image already runs as uid 10001
+
+
 def test_review_worker_is_the_only_writer_of_the_f5_memory(integrated, root_compose):
     services = integrated["services"]
     for name, service in services.items():
