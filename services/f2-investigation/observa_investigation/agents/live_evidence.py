@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile
@@ -14,6 +15,17 @@ from observa_alerts.config import SERVICES
 
 def _utc(timestamp):
     return datetime.fromtimestamp(timestamp, timezone.utc).isoformat()
+
+
+def _publish_once(path, body):
+    """Write a content-addressed evidence file atomically; an existing file is kept as it is."""
+    if path.exists():
+        return
+    with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        stream.write(body)
+    # NamedTemporaryFile creates 0600; run folders are read by other services' users (review-ingest is uid 10001).
+    os.chmod(stream.name, 0o644)
+    Path(stream.name).replace(path)
 
 
 class LiveEvidence:
@@ -51,11 +63,7 @@ class LiveEvidence:
                 body = json.dumps(item, sort_keys=True, allow_nan=False).encode()
                 key = "live-" + hashlib.sha256(body).hexdigest()
                 self.directory.mkdir(parents=True, exist_ok=True)
-                path = self.directory / (key + ".json")
-                if not path.exists():
-                    with NamedTemporaryFile(dir=self.directory, delete=False) as stream:
-                        stream.write(body)
-                    Path(stream.name).replace(path)
+                _publish_once(self.directory / (key + ".json"), body)
                 rows.append({"id": key, "service": service, "indicator": item["indicator"], "claim": item["claim"]})
         return rows
 

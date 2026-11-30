@@ -26,6 +26,8 @@ def publish(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as stream:
         stream.write(text)
+    # NamedTemporaryFile creates 0600; run files are read by other services' users (review-ingest is uid 10001).
+    os.chmod(stream.name, 0o644)
     Path(stream.name).replace(path)
 
 

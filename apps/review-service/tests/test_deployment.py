@@ -276,6 +276,19 @@ def test_review_data_volume_is_shared_by_the_database_users(integrated):
     assert _env(integrated["services"]["review"])["DATABASE_URL"] == "sqlite:////data/review.sqlite3"
 
 
+def test_every_writer_of_the_shared_runs_folder_runs_as_the_review_uid(integrated, root_compose):
+    """investigate/recommend create the run folders; review-ingest and review-reinvestigate write their state
+    and revisions into the same folders as uid 10001. A root-run writer leaves root-owned 0755 folders that
+    uid 10001 cannot write into (review-ingest: `Permission denied: '/runs/INC-.../f6'`)."""
+    for dockerfile in ("Dockerfile", "Dockerfile.agents"):
+        assert "--uid 10001" in (SERVICE / "docker" / dockerfile).read_text(encoding="utf-8"), dockerfile
+    writers = {name: s for name, s in {**root_compose["services"], **integrated["services"]}.items()
+               if _mounts(s).get("/runs") is False}
+    assert set(writers) == {"investigate", "recommend", "review-ingest", "review-reinvestigate"}
+    for name in ("investigate", "recommend"):
+        assert writers[name].get("user") == "10001", name  # the review images already run as uid 10001
+
+
 def test_review_worker_is_the_only_writer_of_the_f5_memory(integrated, root_compose):
     services = integrated["services"]
     for name, service in services.items():
