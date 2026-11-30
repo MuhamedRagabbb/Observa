@@ -26,6 +26,8 @@ from .watch import unanswered_legacy_request, watch
 def publish(path: Path, text: str):
     with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
         stream.write(text)
+    # NamedTemporaryFile creates 0600; run files are read by other services' users (review-ingest is uid 10001).
+    os.chmod(stream.name, 0o644)
     Path(stream.name).replace(path)
 
 

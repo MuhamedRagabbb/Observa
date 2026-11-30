@@ -45,6 +45,7 @@ def _publish(path: Path, text: str) -> None:
     with NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, prefix=f".{path.name}.", suffix=".tmp",
                             delete=False) as stream:
         stream.write(text)
+    os.chmod(stream.name, 0o644)  # NamedTemporaryFile creates 0600; the root-run F3/F4 workers share these folders
     Path(stream.name).replace(path)
 
 

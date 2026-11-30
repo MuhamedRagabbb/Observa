@@ -14,6 +14,9 @@ services:
       dockerfile: services/f3-correlation/correlation_agent/docker/Dockerfile
     network_mode: none
     restart: "no"
+    # It creates the F5 database that review-worker (uid 10001) then writes: create it as that uid, or the file
+    # is root-owned 0644 and every F5 write fails with "attempt to write a readonly database".
+    user: "10001"
     entrypoint:
       - python
       - -c
@@ -35,6 +38,9 @@ services:
       PROMETHEUS_URL: http://prometheus:9090
     restart: unless-stopped
     init: true
+    # Same uid as the review images (review-ingest, review-reinvestigate): they write into the run folders this
+    # worker creates. A root-run worker leaves root-owned 0755 folders that uid 10001 cannot write into.
+    user: "10001"
     image: observa-agents:local
     build:
       context: .
@@ -79,6 +85,7 @@ services:
       dockerfile: services/f3-correlation/correlation_agent/docker/Dockerfile
     init: true
     restart: unless-stopped
+    user: "10001"  # same uid as the review services that share /runs (see investigate)
     env_file: ./services/f2-investigation/.env
     environment:
       OBSERVA_MEMORY_DB: /memory/incident-memory-v3.sqlite3
