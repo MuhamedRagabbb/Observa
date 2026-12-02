@@ -74,6 +74,8 @@ services:
     build:
       context: ../..
       dockerfile: apps/review-service/docker/Dockerfile.agents
+      additional_contexts:
+        agents_base: service:investigate
     env_file:
       - path: .env
         required: true

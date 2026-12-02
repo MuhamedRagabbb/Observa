@@ -2,11 +2,7 @@
 
 This service turns an incident's F1–F4 outputs into a versioned report (F7) and puts every version in front of an SRE reviewer (F6). The reviewer either approves that exact version or requests changes in writing. An approved version is handed to incident memory (F5). A change request is interpreted into structured revision requests, sent to F2 for a targeted re-investigation, and the revised report comes back as the next version for another review. Nothing is approved automatically.
 
-F4 (recommendations) and F5 (memory) don't exist yet, and the F2 follow-up API isn't final. Until they ship, the service uses local stand-ins:
-
-- F4 output comes from the fixture bundles in `fixtures/`.
-- F5 writes one JSON file per approved decision.
-- The F2 mock answers from the fixture bundles. If a bundle exists for the incident with an F2 run that hasn't been published, it becomes the revision. Otherwise the revision fails visibly.
+The root integrated Compose stack uses real F2-F5 services. The standalone review Compose file is a smaller UI demo: it can seed reports from fixtures, write approved decisions to a local file sink, and use a fixture-based re-investigator.
 
 ## Packages
 
@@ -18,18 +14,23 @@ F4 (recommendations) and F5 (memory) don't exist yet, and the F2 follow-up API i
 
 F6 is optional. Without it (`pip install -e ./apps/review-service` instead of `[f6]`), the reports are read-only and every version shows as pending review.
 
+## Reviewer token helper on Windows
+
+From the repository root, run `.\scripts\create-reviewer-token.ps1` in PowerShell. One command prints the reviewer sign-in token. On a fresh clone it creates the reviewer entry in `reviewers.json` and saves the plain token in `.env.local-reviewer`. On a configured machine it shows a matching locally saved token without changing the reviewer identity. It does not read or write Groq API keys, internal service tokens, or session settings.
+
+Configure the separate internal service and F5 viewer credentials using the steps below. To start the integrated stack, run `docker compose up --build -d` from the repository root. The root README gives the short walkthrough.
+
 ## Run with Docker
 
 Run these commands from the repository root. Docker Desktop must be running.
 
-1. Create the two local configuration files. Both are git-ignored.
+1. Create the local `.env` file. For `reviewers.json`, use the reviewer-token helper above on a fresh Windows clone, or copy the example and configure it manually. Do not copy the example over a file created by the helper. Both files are git-ignored.
 
    ```sh
    cp apps/review-service/.env.example apps/review-service/.env
-   cp apps/review-service/reviewers.example.json apps/review-service/reviewers.json
    ```
 
-2. Pick a reviewer token and store only its hash in `apps/review-service/reviewers.json` (see [Reviewer tokens](#reviewer-tokens)). Set `SESSION_SECRET` in `apps/review-service/.env`. Set `SERVICE_TOKEN_SHA256` too if F7 or F2 will call `/internal/v1/*`.
+2. If you did not use the helper, pick a reviewer token and store only its hash in `apps/review-service/reviewers.json` (see [Reviewer tokens](#reviewer-tokens)). Set `SESSION_SECRET` in `apps/review-service/.env`. Set `SERVICE_TOKEN_SHA256` too if F7 or F2 will call `/internal/v1/*`.
 
 3. Start the UI and the worker, then load the demo reports:
 
@@ -77,7 +78,7 @@ WARNING: this command starts only the four review services and what they depend 
 Known issues and host notes:
 
 - **The telemetry network.** In the `observa` project, `alerts`, `investigate` and `review-reinvestigate` join the included dummy app's `observability` network key (`observa_observability`, where its Loki, Prometheus and Jaeger live). No other key may use that Docker name. An earlier layout defined a second key, `telemetry`, with the same name: `docker compose config` accepted it, but `up` failed with `network observa_observability was found but has incorrect label com.docker.compose.network`. Before that, F1's own `telemetry` network was external, which made `docker compose config` fail with `networks.telemetry conflicts with imported resource`. F1 run on its own (`docker compose -f services/f1-alerts/docker-compose.yml up`) still uses its external `telemetry` network, `observa-dummy_observability`; `services/f1-alerts/compose.integrated.yaml` moves it onto `observability` only in the root project.
-- **Image versions.** `observa-review-agents:local` moves three packages of the agents base image: `httpx` 0.29.0 to 0.28.1, `openai` 3.60.0 to 3.3.0 and `jiter` 0.19.0 to 0.14.0. `instructor` 1.17.0 (the F6 interpreter) needs `jiter<0.15`, while `openai` 3.60.0 needs `jiter>=0.16`, so they cannot coexist and `pip check` would fail. LangChain and LangGraph are untouched. A live LLM smoke test of F2/F3 on these versions is still pending.
+- **Image versions.** `observa-review-agents:local` moves three packages of the agents base image: `httpx` 0.29.0 to 0.28.1, `openai` 3.60.0 to 3.3.0 and `jiter` 0.19.0 to 0.14.0. `instructor` 1.17.0 (the F6 interpreter) needs `jiter<0.15`, while `openai` 3.60.0 needs `jiter>=0.16`, so they cannot coexist and `pip check` would fail. LangChain stays on the base image version; LangGraph is pinned to 1.2.24 for the F7 reports lock. Compose builds the investigate base before review-reinvestigate through agents_base, preventing use of an older agents image. A live F6 smoke test reached F2, but Groq returned HTTP 413 for the selected incident context.
 - **File ownership (all hosts).** The review services, `investigate`, `recommend` and `memory-init` run as uid 10001, so the run folders under `/runs` and the F5 database under `/memory` stay writable for every service that writes them; the pipeline publishes its run files with mode 0644. Docker Desktop on Windows and macOS does not hide this: it keeps the Linux owner and mode that a container sets on a bind-mounted file (root-run workers once left 0600 run files, 0755 run folders and a 0644 F5 database that uid 10001 could not read or write: `Permission denied` in `review-ingest`, `attempt to write a readonly database` for F5). Before the first start, and after upgrading from a layout where `investigate` or `memory-init` ran as root, make the two bind mounts that uid 10001 writes owned by it. Run this from the repository root, the directory that holds the root `compose.yaml` (the paths are relative to it): `sudo chown -R 10001 data services/f3-correlation/correlation_agent/runs`. `data` is bind-mounted at `/memory` and written by `review-worker`; `services/f3-correlation/correlation_agent/runs` is bind-mounted at `/runs` and written by `review-reinvestigate` and `review-ingest`. Root-owned files already created there are covered by the same command. The named volume `review-data` (at `/data`) is Docker-managed and already owned by 10001, so it needs no chown.
 
 The integrated project keeps its reviews in the new `observa_review-data` volume. The demo data in `observa-review_review-data` is left alone.

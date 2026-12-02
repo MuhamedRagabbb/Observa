@@ -86,7 +86,12 @@ services:
     init: true
     restart: unless-stopped
     user: "10001"  # same uid as the review services that share /runs (see investigate)
-    env_file: ./services/f2-investigation/.env
+    env_file:
+      # Keep the existing F2 key as a fallback. A separate F4 key can override it.
+      - path: ./services/f2-investigation/.env
+        required: true
+      - path: ./services/f4-recommendations/recommendation_agent/.env
+        required: false
     environment:
       OBSERVA_MEMORY_DB: /memory/incident-memory-v3.sqlite3
       F4_USE_LLM: ${F4_USE_LLM:-1}
