@@ -83,7 +83,7 @@ def test_decision_api_ignores_the_dashboard_session_cookie(http, reviewed):
     assert ok.status_code == 201
 
 
-# ---- Finding 4: a delivery that gave up is shown, with the operator's way out -------------------------
+# ---- Finding 4: a failed delivery can be retried by a reviewer from the report ------------------------
 
 def test_terminal_delivery_failure_banner(http, reviewed, engine):
     v1 = reviewed("payments_v1")
@@ -98,4 +98,37 @@ def test_terminal_delivery_failure_banner(http, reviewed, engine):
         event_id = conn.execute(text("SELECT event_id FROM outbox_events")).scalar_one()
     html = http.get(f"/ui/reports/{v1.report_id}").text
     assert 'data-state="delivery_failed"' in html
-    assert "groq &lt;down&gt;" in html and event_id in html and "/internal/v1/outbox/" in html
+    assert "groq &lt;down&gt;" in html and "Your change request was saved" in html
+    assert 'data-testid="retry-delivery-button"' in html
+    assert event_id not in html  # internal event IDs are not needed in the reviewer UI
+
+    retried = http.post(f"/ui/reports/{v1.report_id}/v/1/retry",
+                        data={"csrf_token": fields["csrf_token"]}, follow_redirects=False)
+    assert retried.status_code == 303
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT status, attempts FROM outbox_events WHERE event_id=:id"),
+                            {"id": event_id}).one() == ("pending", 0)
+        assert conn.execute(text("SELECT count(*) FROM review_decisions")).scalar_one() == 1
+    assert 'data-state="delivery_failed"' not in http.get(f"/ui/reports/{v1.report_id}").text
+
+
+def test_retry_requires_reviewer_and_valid_csrf(http, reviewed, engine):
+    v1 = reviewed("payments_v1")
+    http.post("/ui/login", data={"token": "alice-token"})
+    page = http.get(f"/ui/reports/{v1.report_id}").text
+    fields = dict(re.findall(r'name="(csrf_token|idempotency_key)" value="([^"]+)"', page))
+    http.post(f"/ui/reports/{v1.report_id}/v/1/decide",
+              data={"decision": "request_changes", "feedback": "Re-check the logs.", **fields})
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE review_cycles SET state='interpreting'"))
+        conn.execute(text("UPDATE outbox_events SET status='failed', attempts=1"))
+    retry_url = f"/ui/reports/{v1.report_id}/v/1/retry"
+    assert http.post(retry_url, data={"csrf_token": "wrong"}, follow_redirects=False).status_code == 403
+
+    http.post("/ui/login", data={"token": "vic-token"})
+    viewer_page = http.get(f"/ui/reports/{v1.report_id}").text
+    viewer_csrf = re.search(r'name="csrf_token" value="([^"]+)"', viewer_page).group(1)
+    assert 'data-testid="retry-delivery-button"' not in viewer_page
+    assert http.post(retry_url, data={"csrf_token": viewer_csrf}, follow_redirects=False).status_code == 403
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT status FROM outbox_events")).scalar_one() == "failed"

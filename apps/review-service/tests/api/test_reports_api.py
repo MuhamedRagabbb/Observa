@@ -56,6 +56,8 @@ def test_markdown_export_endpoint(client, publish):
     response = client.get(f"/api/v1/reports/{record.report_id}/versions/1/report.md")
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/markdown")
+    assert response.headers["content-disposition"] == \
+        f'attachment; filename="{record.report_id}-v1.md"'
     assert response.text.startswith("# Incident report · INC-6558d5b7036a44934e9e")
 
 

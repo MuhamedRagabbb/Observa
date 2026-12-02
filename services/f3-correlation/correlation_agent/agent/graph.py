@@ -21,6 +21,11 @@ class ProviderRequestError(RuntimeError):
         self.retryable = retryable
 
 
+def _excerpt(value: str, limit: int = 160) -> str:
+    """Bound supplementary narrative in the model prompt; full F2 findings stay in agent state."""
+    return value if len(value) <= limit else value[:limit - 1].rstrip() + "…"
+
+
 def _provider_error_message(exc: APIError) -> str:
     body = getattr(exc, "body", None)
     if isinstance(body, dict):
@@ -61,8 +66,11 @@ def build_graph(memory_lookup: MemoryLookup | None = None, *, model=None):
         memory = check_memory(report, memory_lookup)
         # The model cites row numbers. Keep the full hashes and evidence links in
         # state for validation and publication instead of repeating them in the prompt.
-        snapshots = {sid: index for index, sid in enumerate(dict.fromkeys(
-            row.snapshot_id for row in rows), 1)}
+        snapshots = {sid: index for index, sid in enumerate(dict.fromkeys([
+            *(row.snapshot_id for row in rows),
+            *(a.snapshot_id for r in reports for s in SIGNALS
+              for a in getattr(r, f"{s}_output").answers),
+        ]), 1)}
         context = {
             "incident_id": report.incident_id, "status": report.status,
             "observations": [
@@ -86,12 +94,20 @@ def build_graph(memory_lookup: MemoryLookup | None = None, *, model=None):
         for r in reports:
             findings = [f for s in SIGNALS for f in getattr(r, f"{s}_output").findings]
             context["investigations"].append({
-                "run_id": r.run_id, "signals": {s: getattr(r, f"{s}_output").status for s in SIGNALS},
+                "signals": {s: getattr(r, f"{s}_output").status for s in SIGNALS},
                 "missing_evidence": [g.model_dump() for g in r.missing_evidence],
-                "follow_up_answers": [a.model_dump() for s in SIGNALS for a in getattr(r, f"{s}_output").answers],
+                # Evidence IDs and long snapshot IDs remain in the F2 report and tool state.
+                # F3 cites numbered observation rows, so repeating those identifiers in every
+                # answer only inflates the model request without adding usable evidence.
+                "follow_up_answers": [
+                    {"signal": a.signal, "snapshot": snapshots[a.snapshot_id],
+                     "question": a.question, "answer": _excerpt(a.answer)}
+                    for s in SIGNALS for a in getattr(r, f"{s}_output").answers
+                ],
                 "inferences": [f.model_dump(include={"finding_id", "service", "claim", "signal_type"})
                                for f in findings if f.claim_kind == "inference"],
-                "limitations": list(dict.fromkeys(f.uncertainty for f in findings if f.uncertainty)),
+                "limitations": [_excerpt(item) for item in dict.fromkeys(
+                    f.uncertainty for f in findings if f.uncertainty)],
             })
         return {"investigation": report, "observations": rows,
                 "unresolved_evidence": unresolved, "memory": memory,

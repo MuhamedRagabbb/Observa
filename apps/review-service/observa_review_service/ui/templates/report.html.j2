@@ -195,7 +195,7 @@
     {% endcall %}
     {% call card("Review", "review-card", None, "review", "emerald", "section") %}
     {% if cycle %}
-    <p class="mb-4 flex flex-wrap items-center gap-x-1.5 text-xs text-slate-400">Cycle {{ cycle.cycle_number }}{% if review %} of {{ review.max_review_cycles }}{% endif %} · <span data-testid="cycle-state" class="rounded-full bg-white/[0.08] px-2 py-0.5 font-mono text-slate-100">{{ cycle.state | replace("_", " ") }}</span></p>
+    <p class="mb-4 flex flex-wrap items-center gap-x-1.5 text-xs text-slate-400">{% if is_current and review %}Review round {{ review.cycles_used }} of {{ review.max_review_cycles }}{% else %}Review for v{{ this.version }}{% endif %} · <span data-testid="cycle-state" class="rounded-full bg-white/[0.08] px-2 py-0.5 font-mono text-slate-100">{{ cycle.state | replace("_", " ") }}</span></p>
     {% endif %}
     {% if decisions %}
     <ol data-testid="decision-history" class="space-y-3">

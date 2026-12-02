@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 from typing import Iterator
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader
@@ -196,3 +196,29 @@ def decide(report_id: str, version: int, request: Request, decision: str = Form(
     with request.app.state.engine.connect() as conn:
         return _report_page(request, conn, report_id, version, viewer, error=message, feedback=feedback,
                             status_code=status)
+
+
+@router.post("/ui/reports/{report_id}/v/{version}/retry")
+def retry_failed_delivery(report_id: str, version: int, request: Request,
+                          csrf_token: str | None = Form(None), viewer=Depends(session.ui_viewer)):
+    """Let a signed-in reviewer retry only the failed event for this report's current review cycle."""
+    if not request.app.state.review_actions_available or viewer is None or not viewer.can_review:
+        raise session.AuthFailure(403, "Reviewer access is required to retry this request.")
+    session.verify_csrf(request, csrf_token)
+
+    from observa_hitl.outbox import Outbox
+
+    from ..db import unit_of_work
+
+    with unit_of_work(request.app.state.engine) as conn:
+        review = _review(request, conn, report_id)
+        cycle = next((c for c in review.cycles if c.report_version == version), None)
+        if (review.current_version != version or cycle is None
+                or cycle.state not in ("changes_requested", "interpreting", "reinvestigating")):
+            raise HTTPException(409, "This report version is no longer awaiting a retry.")
+        failure = next((f for f in review.failed_deliveries
+                        if f.review_cycle_id == cycle.review_cycle_id), None)
+        if failure is None:
+            raise HTTPException(409, "There is no failed request to retry for this version.")
+        Outbox().retry(conn, failure.event_id)
+    return RedirectResponse(f"/ui/reports/{report_id}/v/{version}#review", status_code=303)

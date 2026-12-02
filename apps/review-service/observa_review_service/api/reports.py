@@ -54,4 +54,8 @@ def exact_version(report_id: str, version: int, request: Request, conn: Connecti
 @router.get("/{report_id}/versions/{version}/report.md", response_class=PlainTextResponse)
 def markdown(report_id: str, version: int, conn: Connection = Depends(connection)) -> PlainTextResponse:
     stored = reports.get(conn, report_id, version)
-    return PlainTextResponse(render_markdown(stored.content, stored.record), media_type="text/markdown")
+    return PlainTextResponse(
+        render_markdown(stored.content, stored.record),
+        media_type="text/markdown",
+        headers={"Content-Disposition": f'attachment; filename="{report_id}-v{version}.md"'},
+    )
