@@ -16,7 +16,7 @@ F6 is optional. Without it (`pip install -e ./apps/review-service` instead of `[
 
 ## Reviewer token helper on Windows
 
-From the repository root, run `.\scripts\create-reviewer-token.ps1` in PowerShell. One command prints the reviewer sign-in token. On a fresh clone it creates the reviewer entry in `reviewers.json` and saves the plain token in `.env.local-reviewer`. On a configured machine it shows a matching locally saved token without changing the reviewer identity. It does not read or write Groq API keys, internal service tokens, or session settings.
+From the repository root, run `powershell -ep Bypass -File .\scripts\create-reviewer-token.ps1` in a PowerShell terminal. The temporary `Bypass` setting allows the script to run when direct `.ps1` execution is blocked; it does not change the system policy. One command prints the reviewer sign-in token. On a fresh clone it creates the reviewer entry in `reviewers.json` and saves the plain token in `.env.local-reviewer`. On a configured machine it shows a matching locally saved token without changing the reviewer identity. It does not read or write Groq API keys, internal service tokens, or session settings.
 
 Configure the separate internal service and F5 viewer credentials using the steps below. To start the integrated stack, run `docker compose up --build -d` from the repository root. The root README gives the short walkthrough.
 

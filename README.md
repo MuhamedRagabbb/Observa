@@ -63,10 +63,10 @@ F4's main recommendation worker uses the F2 key by default. If you want it to us
 Run **one command** in PowerShell from the repository root:
 
 ```powershell
-.\scripts\create-reviewer-token.ps1
+powershell -ep Bypass -File .\scripts\create-reviewer-token.ps1
 ```
 
-It prints the token you enter on the review sign-in page. On a fresh clone it also stores the token in `apps/review-service/.env.local-reviewer` and its hash in `apps/review-service/reviewers.json`. If those files already exist, it shows the matching saved token without rotating it. This script handles **only the human reviewer token**; it does not touch Groq keys or internal service credentials. Keep the token private.
+The `-ep Bypass` option applies only to this PowerShell process, so it works when Windows blocks direct `.ps1` execution without changing your permanent execution policy. The script prints the token you enter on the review sign-in page. On a fresh clone it also stores the token in `apps/review-service/.env.local-reviewer` and its hash in `apps/review-service/reviewers.json`. If those files already exist, it shows the matching saved token without rotating it. This script handles **only the human reviewer token**; it does not touch Groq keys or internal service credentials. Keep the token private.
 
 ## 3. Configure internal review credentials
 
