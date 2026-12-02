@@ -140,4 +140,18 @@ docker compose -f compose.yaml down
 
 This stops the containers and keeps the named volumes and incident files. `down -v` also deletes the named volumes, including review decisions and the checkout database.
 
-For code and component details, see [F1](services/f1-alerts/README.md), [F2](services/f2-investigation/README.md), [F3](services/f3-correlation/README.md), [F4](services/f4-recommendations/README.md), and [review service/F6/F7](apps/review-service/README.md).
+## Feature explanations
+
+Start with these short English guides for each feature. The component READMEs contain implementation and standalone-run details.
+
+| Feature | Guide |
+| --- | --- |
+| F1 · Alert detection and grouping | [F1 explanation](docs/feature-1.md) |
+| F2 · Multi-signal investigation | [F2 explanation](docs/feature-2.md) |
+| F3 · Cross-signal correlation | [F3 explanation](docs/feature-3.md) |
+| F4 · Evidence-backed recommendations | [F4 explanation](docs/feature-4.md) |
+| F5 · Incident knowledge memory | [F5 explanation](docs/feature-5.md) |
+| F6 · Human review and feedback | [F6 explanation](docs/feature-6.md) |
+| F7 · Versioned incident reports | [F7 explanation](docs/feature-7.md) |
+
+For deeper component instructions, see [F1](services/f1-alerts/README.md), [F2](services/f2-investigation/README.md), [F3](services/f3-correlation/README.md), [F4](services/f4-recommendations/README.md), and [review service/F6/F7](apps/review-service/README.md).

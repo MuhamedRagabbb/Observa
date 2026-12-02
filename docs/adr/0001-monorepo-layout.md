@@ -2,9 +2,9 @@
 status: accepted
 ---
 
-# Monorepo layout: apps, services, libs; folders move, Python packages keep their names
+# Monorepo layout: apps, services and libs
 
-The repository grew one top-level folder per feature, each with its own way of being imported (some had no packaging and needed `PYTHONPATH`). We reorganise it into `apps/` (deployable products: `dummy-app`, `review-service`), `services/` (the investigation pipeline F1–F5, with the US01–US03 signal agents under `services/f2-investigation/agents/` because only F2 uses them) and `libs/` (F6 `f6-hitl`, F7 `f7-reports`, `testkit`), and every Python package installs with `pip install -e` (`scripts/dev-install`). Folder names change; **no import name changes** (`observa_alerts`, `correlation_agent`, `observa_review_service`, …), so a move touches paths, never imports. Test and tooling paths reach the repository root only through `observa_testkit.repo_root()`, never by counting `Path(__file__).parents[N]`.
+The repository grew one top-level folder per feature, each with its own way of being imported (some had no packaging and needed `PYTHONPATH`). We reorganised it into `apps/` (deployable products: `dummy-app`, `review-service`), `services/` (the investigation pipeline F1–F5, with the signal agents under `services/f2-investigation/agents/`) and `libs/` (F6 `f6-hitl`, F7 `f7-reports`, `testkit`). Python packages install with `pip install -e` through `scripts/dev-install`. Their import names (`observa_alerts`, `correlation_agent`, `observa_review_service`, …) stayed the same. Test and tooling paths find the repository root through `observa_testkit.repo_root()`.
 
 ## Considered options
 
@@ -15,5 +15,5 @@ The repository grew one top-level folder per feature, each with its own way of b
 
 ## Consequences
 
-- The move is phased (plan: `.superpowers/plans/monorepo-structure-plan.md`, local); `dummy-app` moved last (Phase 5, to `apps/dummy-app`) because the live stack runs from its folder: a checkout that takes this layout must recreate the live stack from `apps/dummy-app` (the Compose project name `observa-dummy` is explicit, so its volumes and network keep their names).
-- `git mv` of a whole folder also moves its git-ignored local state (`.env`, `reviewers.json`, `data/`, `runs/`, `reports/`); Phases 2–3 checked each file's hash after the move. State outside a moved folder (the root `data/` that Compose mounts) stays where it is.
+- The root `compose.yaml` is the entry point for the integrated stack; component Dockerfiles stay beside the code they build.
+- Local state such as `.env`, `reviewers.json`, run outputs and SQLite files is ignored by Git. A new clone needs its own local configuration; see the root [README](../../README.md).

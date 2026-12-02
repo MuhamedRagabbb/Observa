@@ -1,8 +1,7 @@
-"""Executable schema for stored approvals (format 3). See docs/feature-5.md for the field list.
+"""Executable schema for stored approvals (format 3).
 
-A stored approval is the exact Feature 7 report version a Feature 6 reviewer approved,
-plus that decision. F6 and F7 code exists only on their shared branch (2026-11-25, no PR),
-so the shape checked here follows their code and is still a proposal, not a merged contract.
+A stored approval contains the exact F7 report version approved through F6 and its
+decision. See docs/feature-5.md for the current F5 flow and stored fields.
 """
 
 import hashlib
