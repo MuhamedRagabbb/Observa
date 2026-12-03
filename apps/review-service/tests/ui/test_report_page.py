@@ -3,11 +3,13 @@ import re
 from fastapi.testclient import TestClient
 
 from observa_reports.inputs import ReportInputs
+from observa_reports.service import ReportService
 from observa_review_service.app import create_app
 from observa_review_service.settings import Settings
 
 from review_helpers import load, monitoring_bundle
-from run_fixtures import OPEN_ID, dump, f1_doc, f3_public, f4_result, resolved
+from run_fixtures import OPEN_ID, dump, f1_doc, f1_snapshot, f2_result, f3_public, f4_result, make_run, resolved
+from observa_review_service.adapters.run_bundles import RunBundles
 
 
 def page(client, record, version=None):
@@ -108,9 +110,10 @@ def test_incident_is_visible_before_final_report_with_english_progress(engine, t
     with TestClient(create_app(settings=settings, engine=engine, f6=False)) as http:
         index = http.get("/ui").text
         assert 'data-testid="pending-incident-card"' in index
-        assert "Preparing final report" in index and "F1 · Incident monitoring" in index
+        assert "Preparing initial and final reports" in index and "F1 · Recovery confirmed" in index
         page = http.get(f"/ui/incidents/{OPEN_ID}").text
         assert 'data-testid="incident-progress"' in page
+        assert 'data-testid="initial-counter"' in page and 'data-testid="final-counter"' in page
         assert 'data-testid="live-activity"' in page
         assert "F1 is monitoring recovery" in page
         assert 'data-step="0" data-state="active"' in page
@@ -153,10 +156,63 @@ def test_incident_is_visible_before_final_report_with_english_progress(engine, t
 
 def test_published_report_shows_human_review_as_current_step(client, publish):
     html = page(client, publish("payments_v1"))
-    assert 'data-step="5" data-state="active"' in html
-    assert "Current: Human review" in html
+    assert 'data-step="4" data-state="done"' in html
+    assert "Human review" in html and 'data-testid="final-counter"' in html
     assert 'data-testid="live-activity"' in html
     assert "Final report is ready for human review" in html
+
+
+def test_initial_preview_is_read_only_and_final_starts_at_v1(engine, tmp_path):
+    reports, runs, base = make_run(tmp_path, f2=f2_result("opening"), f3=f3_public("corr-open"),
+                                   f4=f4_result("corr-open"), stage="initial")
+    opened = f1_snapshot(reports, f1_doc("open"), "r1-opening")
+    dump(base / "f3" / ".state" / "correlation.initial.json", {
+        "source_run_id": "opening", "report": {"history": {"phase": "initial", "snapshot_id": "r1-opening"}}})
+    dump(base / "f3" / "output.initial.json", f3_public("corr-open"))
+    dump(base / "f4" / "output.initial.json", f4_result("corr-open"))
+    settings = Settings(F1_REPORTS_DIR=str(reports), F3_RUNS_DIR=str(runs),
+                        REVIEWERS_FILE=str(tmp_path / "none.json"))
+    with TestClient(create_app(settings=settings, engine=engine, f6=False)) as http:
+        initial = http.get(f"/ui/incidents/{OPEN_ID}/initial")
+        assert initial.status_code == 200
+        assert "Initial report · preliminary" in initial.text
+        assert "Observed database symptoms in orders-service" in initial.text
+        assert 'data-testid="approve-button"' not in initial.text
+        assert 'data-testid="initial-counter"' in initial.text and '>4/4<' in initial.text
+        with engine.connect() as conn:
+            assert ReportService().catalog(conn) == []
+
+        f1_snapshot(reports, resolved(opened), "r2-final")
+        dump(base / "f2" / "investigation.json", f2_result("final"))
+        dump(base / "f3" / ".state" / "correlation.json", {
+            "source_run_id": "final", "report": {"history": {"phase": "final", "snapshot_id": "r2-final"}}})
+        dump(base / "f3" / "output.json", f3_public("corr-final"))
+        dump(base / "f4" / "output.json", f4_result("corr-final"))
+        final_inputs = RunBundles(reports, runs).final_ready(base)
+        assert final_inputs is not None
+        with engine.begin() as conn:
+            record = ReportService().publish(conn, final_inputs)
+        assert record.version == 1
+        assert http.get(f"/ui/incidents/{OPEN_ID}/initial").status_code == 200
+        final_page = http.get(f"/ui/reports/{record.report_id}").text
+        assert 'data-testid="initial-report-link"' in final_page
+        assert 'data-testid="final-counter"' in final_page and '>5/5<' in final_page
+
+
+def test_show_all_activity_keeps_older_incident_events(engine, tmp_path):
+    reports, runs = tmp_path / "reports", tmp_path / "runs"
+    dump(reports / OPEN_ID / "incident.json", f1_doc("open"))
+    rows = [{"stage": "f2", "status": "running", "at": f"2026-11-04T09:{i:02}:00Z"}
+            for i in range(16)]
+    dump(runs / OPEN_ID / "f3" / ".state" / "activity.initial.json", rows)
+    settings = Settings(F1_REPORTS_DIR=str(reports), F3_RUNS_DIR=str(runs),
+                        REVIEWERS_FILE=str(tmp_path / "none.json"))
+    with TestClient(create_app(settings=settings, engine=engine, f6=False)) as http:
+        html = http.get(f"/ui/incidents/{OPEN_ID}").text
+    assert 'data-testid="show-all-activity"' in html
+    assert "Show all activity (17 events)" in html
+    assert html.count('data-activity-stage="F2"') == 16
+    assert "F1 detected the incident" in html
 
 
 def test_monitoring_only_report_is_hidden_from_review_ui(client, publish):

@@ -216,6 +216,31 @@ class RunBundles:
         impact = InvestigationResult.model_validate(_read(impact_path)) if impact_path and impact_path.is_file() else None
         return self.inputs_from(doc, investigation, correlation, recommendation, impact=impact)
 
+    def initial_ready(self, folder: Path) -> ReportInputs | None:
+        """A pinned opening preview, separate from immutable final report versions and F6 review."""
+        f2 = folder / "f2" / "investigation.initial.json"
+        state = folder / "f3" / ".state" / "correlation.initial.json"
+        f3 = folder / "f3" / "output.initial.json"
+        f4 = folder / "f4" / "output.initial.json"
+        if not all(path.is_file() for path in (f2, state, f3, f4)):
+            return None
+        saved = _read(state)
+        history = (saved.get("report") or {}).get("history") or {}
+        if history.get("phase") != "initial":
+            return None
+        investigation = InvestigationResult.model_validate(_read(f2))
+        if saved.get("source_run_id") != investigation.run_id:
+            return None
+        doc, pin = self.incident_doc_for(f2, investigation)
+        if doc is None or doc.get("status") != "open" or pin != history.get("snapshot_id"):
+            return None
+        if f3.stat().st_mtime_ns < state.stat().st_mtime_ns or f4.stat().st_mtime_ns < f3.stat().st_mtime_ns:
+            return None
+        correlation, recommendation = _read(f3), _read(f4)
+        if recommendation.get("correlation_run_id") != correlation.get("run_id"):
+            return None
+        return self.inputs_from(doc, investigation, correlation, recommendation)
+
     def final_ready(self, folder: Path) -> ReportInputs | None:
         """Return a complete, pinned final bundle; opening and half-published stages stay private."""
         f2 = folder / "f2" / "investigation.json"

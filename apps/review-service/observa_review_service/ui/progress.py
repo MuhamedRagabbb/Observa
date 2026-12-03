@@ -5,8 +5,34 @@ from pathlib import Path
 
 
 INCIDENT_ID = re.compile(r"INC-[A-Za-z0-9_-]+\Z")
-STEPS = ("F1 · Incident monitoring", "F2 · Evidence analysis", "F3 · Correlation",
-         "F4 · Recommendations", "Final report", "Human review")
+STEPS = ("F1 · Recovery confirmed", "F2 · Final evidence", "F3 · Final correlation",
+         "F4 · Final recommendations", "Final report published")
+INITIAL_STEPS = ("F1 · Incident detected", "F2 · Initial evidence", "F3 · Initial correlation",
+                 "F4 · Initial recommendations")
+
+
+def initial_progress_for(doc: dict, runs_dir: Path) -> dict:
+    """Count completed opening stages independently from the final report."""
+    completed = 1
+    incident_id = doc["id"]
+    for folder in runs_dir.glob(f"{incident_id}*") if runs_dir.is_dir() else []:
+        if not folder.is_dir() or (folder.name != incident_id and not folder.name.startswith(incident_id + "-")):
+            continue
+        f2 = folder / "f2" / "investigation.initial.json"
+        state = folder / "f3" / ".state" / "correlation.initial.json"
+        f3 = folder / "f3" / "output.initial.json"
+        f4 = folder / "f4" / "output.initial.json"
+        if f2.is_file():
+            completed = max(completed, 2)
+        try:
+            if state.is_file() and f3.is_file() and f3.stat().st_mtime_ns >= state.stat().st_mtime_ns:
+                completed = max(completed, 3)
+                if f4.is_file() and f4.stat().st_mtime_ns >= f3.stat().st_mtime_ns:
+                    completed = 4
+        except OSError:
+            pass
+    return {"completed": completed, "steps": INITIAL_STEPS,
+            "label": "Initial report ready" if completed == 4 else INITIAL_STEPS[completed]}
 
 
 def incident_doc(reports_dir: Path, incident_id: str) -> dict | None:
@@ -63,4 +89,5 @@ def progress_for(doc: dict, runs_dir: Path, *, published: bool = False) -> dict:
                             active = max(active, 4)
             except (OSError, ValueError):
                 pass
-    return {"active": active, "steps": STEPS, "label": STEPS[active]}
+    return {"active": active, "steps": STEPS,
+            "label": "Final report published" if active == 5 else STEPS[active]}

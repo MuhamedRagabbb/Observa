@@ -1,0 +1,57 @@
+{% extends "base.html.j2" %}
+{% block title %}{{ incident.id }} · Initial report · OBSERVA{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-5xl lg:mt-[12vh]">
+  <a href="{{ '/ui/reports/' ~ final_id if final_id else '/ui/incidents/' ~ incident.id }}" class="text-sm text-sky-200 hover:text-white">← {{ 'Final report' if final_id else 'Incident progress' }}</a>
+  <header class="mb-6 mt-5 rounded-2xl border border-sky-300/20 bg-slate-950/70 p-6 backdrop-blur-xl sm:p-8">
+    <div class="flex flex-wrap items-center justify-between gap-3"><span class="font-mono text-xs text-slate-400">{{ incident.id }}</span><span class="rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1 text-xs font-medium text-amber-100">Initial report · preliminary</span></div>
+    <h1 class="mt-4 font-serif text-4xl font-semibold text-slate-50">{{ content.overview.title }}</h1>
+    <p class="mt-4 text-sm leading-6 text-slate-300">This report reflects the first incident snapshot. The incident may still be active. Findings can change in the final report after recovery.</p>
+    <p class="mt-2 text-sm text-amber-100">Read-only preview · no approval, review decision, or incident memory sync.</p>
+    {% if final_id %}<a href="/ui/reports/{{ final_id }}" class="mt-5 inline-block rounded-lg border border-sky-300/40 bg-sky-300/10 px-4 py-2 text-sm font-semibold text-sky-100">Open final report →</a>{% else %}<p class="mt-4 text-sm text-sky-200">Final report is being prepared.</p>{% endif %}
+  </header>
+
+  {% include "_progress.html.j2" %}
+
+  <section class="mb-6 rounded-2xl border border-white/10 bg-slate-950/70 p-6 sm:p-8">
+    <h2 class="font-serif text-2xl font-semibold text-white">Executive summary</h2>
+    <div class="prose prose-invert mt-4 max-w-none text-slate-200">{{ content.executive_summary | md }}</div>
+  </section>
+
+  <section class="mb-6 rounded-2xl border border-white/10 bg-slate-950/70 p-6 sm:p-8">
+    <h2 class="font-serif text-2xl font-semibold text-white">Initial root-cause assessment</h2>
+    {% if content.root_cause.leading %}<div class="prose prose-invert mt-4 max-w-none text-slate-200">{{ content.root_cause.leading.description | md }}</div>
+    <p class="mt-2 text-xs text-slate-400">Probable cause; not yet verified.</p>
+    {% else %}<p class="mt-4 text-sm text-slate-300">{{ 'No leading cause: the initial correlation is inconclusive.' if content.root_cause.status == 'inconclusive' else 'No root-cause assessment is available yet.' }}</p>{% endif %}
+  </section>
+
+  <section class="mb-6 rounded-2xl border border-white/10 bg-slate-950/70 p-6 sm:p-8">
+    <h2 class="font-serif text-2xl font-semibold text-white">Findings by signal</h2>
+    <div class="mt-5 grid gap-4 md:grid-cols-3">
+      {% for name, signal in [('Logs', content.findings.logs), ('Metrics', content.findings.metrics), ('Traces', content.findings.traces)] %}
+      <div class="rounded-xl border border-white/10 bg-white/[0.025] p-4">
+        <h3 class="font-semibold text-slate-100">{{ name }} <span class="ml-1 text-xs font-normal text-slate-400">{{ signal.status }}</span></h3>
+        {% for finding in signal.findings %}<div class="prose prose-invert mt-3 text-sm text-slate-300">{{ finding.claim | md }}</div>{% else %}<p class="mt-3 text-sm text-slate-400">No findings in the initial snapshot.</p>{% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="mb-6 rounded-2xl border border-white/10 bg-slate-950/70 p-6 sm:p-8">
+    <h2 class="font-serif text-2xl font-semibold text-white">Initial recommendations</h2>
+    {% for recommendation in content.recommendations.ranked %}
+    <div class="mt-4 rounded-xl border border-white/10 bg-white/[0.025] p-4"><p class="font-medium text-slate-100">{{ recommendation.action }}</p><p class="mt-2 text-sm text-slate-400">{{ recommendation.rationale }}</p></div>
+    {% else %}<p class="mt-4 text-sm text-slate-400">No validated recommendation is available in the initial snapshot.</p>{% endfor %}
+  </section>
+
+  {% if content.missing_evidence or content.limitations %}
+  <section class="mb-6 rounded-2xl border border-white/10 bg-slate-950/70 p-6 sm:p-8">
+    <h2 class="font-serif text-2xl font-semibold text-white">Missing evidence & limitations</h2>
+    {% for item in content.missing_evidence %}<p class="mt-3 text-sm text-slate-300">{{ item.source }} · {{ item.required }}: {{ item.reason }}</p>{% endfor %}
+    {% for item in content.limitations %}<p class="mt-3 text-sm text-slate-400">{{ item }}</p>{% endfor %}
+  </section>
+  {% endif %}
+  {% include "_activity.html.j2" %}
+</div>
+{% if not final_id %}<script>setTimeout(() => window.location.reload(), 10000);</script>{% endif %}
+{% endblock %}

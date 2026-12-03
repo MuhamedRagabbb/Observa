@@ -9,6 +9,7 @@
     <p class="mt-4 text-sm text-slate-300">{{ "Incident detected · monitoring is active" if incident.status == "open" else "Incident resolved · preparing the final report" }}</p>
     {% if incident.affected_services %}<p class="mt-2 font-mono text-xs text-slate-400">Affected services: {{ incident.affected_services | join(", ") }}</p>{% endif %}
   </div>
+  {% if initial_available %}<a data-testid="initial-report-link" href="/ui/incidents/{{ incident.id }}/initial" class="mb-6 inline-block rounded-xl border border-sky-300/40 bg-sky-300/10 px-5 py-3 text-sm font-semibold text-sky-100 hover:bg-sky-300/20">Open initial report →</a>{% else %}<p class="my-5 text-sm text-slate-400">Initial report is being prepared.</p>{% endif %}
   <div class="mt-6">{% include "_progress.html.j2" %}</div>
   {% include "_activity.html.j2" %}
   <p class="text-center text-xs text-slate-500">This page refreshes every 10 seconds while the final report is being prepared.</p>

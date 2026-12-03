@@ -20,6 +20,7 @@
   <div class="mt-5 flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between lg:gap-10">
     <h1 class="min-w-0 max-w-[46ch] font-serif text-[2rem] font-semibold leading-[1.1] tracking-[-0.015em] text-slate-50 [text-wrap:balance] sm:text-[2.5rem]">{{ o.title }}</h1>
     <div class="flex shrink-0 items-center gap-2 lg:pt-2">
+      <span class="rounded-full border border-sky-300/25 bg-sky-300/10 px-2.5 py-1 text-xs font-semibold text-sky-100">Final report</span>
       <span data-testid="version-label" class="rounded-full border border-white/15 bg-white/[0.05] px-2.5 py-1 font-mono text-xs font-semibold text-slate-100">v{{ this.version }}</span>
       {{ status_pill(this.review_status) }}
     </div>
@@ -45,6 +46,7 @@
   </div>
   {% endif %}
 </section>
+{% if initial_available %}<a data-testid="initial-report-link" href="/ui/incidents/{{ o.incident_id }}/initial" class="mb-5 inline-block text-sm font-medium text-sky-200 hover:text-white">View initial report →</a>{% endif %}
 {% set review_done = this.review_status == "approved" %}
 {% include "_progress.html.j2" %}
 {% include "_activity.html.j2" %}

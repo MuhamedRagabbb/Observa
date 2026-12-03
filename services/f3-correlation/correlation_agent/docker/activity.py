@@ -42,7 +42,7 @@ def record(folder: Path, phase: str, stage: str, status: str, *, reason: str | N
     entry = {"stage": stage, "status": status, "at": datetime.now(timezone.utc).isoformat()}
     if reason is not None and status in ("retrying", "failed"):
         entry["reason"] = reason
-    entries = (entries + [entry])[-30:]
+    entries.append(entry)
     try:
         with NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as stream:
             json.dump(entries, stream)

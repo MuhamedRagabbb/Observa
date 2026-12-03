@@ -22,3 +22,10 @@ def test_activity_records_stage_transitions_without_duplicate_poll_entries(tmp_p
     record(tmp_path, "initial", "f3", "retrying", reason="rate_limit")
     row = json.loads((tmp_path / "f3" / ".state" / "activity.initial.json").read_text())[-1]
     assert row["reason"] == "rate_limit" and "private token" not in str(row)
+
+
+def test_activity_history_is_not_truncated_after_twelve_events(tmp_path):
+    for i in range(36):
+        record(tmp_path, "initial", "f2", "running" if i % 2 == 0 else "completed")
+    rows = json.loads((tmp_path / "f3" / ".state" / "activity.initial.json").read_text())
+    assert len(rows) == 36

@@ -50,7 +50,7 @@ def record_activity(target: Path, phase: str, status: str, *, reason: str | None
     entry = {"stage": "f4", "status": status, "at": datetime.now(timezone.utc).isoformat()}
     if status == "retrying" and reason is not None:
         entry["reason"] = reason
-    entries = (entries + [entry])[-30:]
+    entries.append(entry)
     try:
         publish(path, json.dumps(entries))
     except OSError:

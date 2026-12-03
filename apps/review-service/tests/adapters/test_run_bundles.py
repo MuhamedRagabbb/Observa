@@ -96,6 +96,23 @@ def test_final_ready_waits_for_resolved_f1_and_all_final_outputs(tmp_path):
     assert ready.correlation.run_id == "corr-final"
 
 
+def test_initial_ready_uses_opening_snapshot_even_after_recovery(tmp_path):
+    reports, runs, base = make_run(tmp_path, f2=f2_result("opening"), f3=f3_public("corr-open"),
+                                   f4=f4_result("corr-open"), stage="initial")
+    opened = f1_snapshot(reports, f1_doc("open"), "r1-opening")
+    bundles = RunBundles(reports, runs)
+    assert bundles.initial_ready(base) is None
+    dump(base / "f3" / ".state" / "correlation.initial.json", {
+        "source_run_id": "opening", "report": {"history": {"phase": "initial", "snapshot_id": "r1-opening"}}})
+    dump(base / "f3" / "output.initial.json", f3_public("corr-open"))
+    dump(base / "f4" / "output.initial.json", f4_result("corr-open"))
+    preview = bundles.initial_ready(base)
+    assert preview is not None and preview.incident.end_time is None
+    f1_snapshot(reports, resolved(opened), "r2-recovered")
+    assert bundles.initial_ready(base).incident.end_time is None
+    assert bundles.final_ready(base) is None
+
+
 def test_final_report_uses_peak_metrics_when_opening_snapshot_had_none(tmp_path):
     opening = f2_result("opening")
     opening.metrics_output.status = "inconclusive"

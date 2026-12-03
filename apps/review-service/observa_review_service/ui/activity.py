@@ -41,7 +41,7 @@ def _event(at, stage: str, status: str, label: str, phase: str = "") -> dict | N
 
 def _worker_events(path: Path, stage: str, phase: str) -> list[dict]:
     try:
-        if path.stat().st_size > 32_768:
+        if path.stat().st_size > 1_048_576:
             return []
         rows = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -49,7 +49,7 @@ def _worker_events(path: Path, stage: str, phase: str) -> list[dict]:
     if not isinstance(rows, list):
         return []
     events = []
-    for row in rows[-30:]:
+    for row in rows:
         if not isinstance(row, dict) or row.get("stage") not in STAGES:
             continue
         actual_stage, status = row["stage"], row.get("status")
@@ -118,5 +118,5 @@ def activity_for(doc: dict, runs_dir: Path, *, published: bool = False,
         by_stage[event["stage"]] = event
     services = [{"name": stage, "event": by_stage[stage]} for stage in by_stage]
     stale = bool(updated and not published and (datetime.now(timezone.utc) - updated).total_seconds() > 300)
-    return {"events": list(reversed(events[-12:])), "services": services, "summary": summary,
+    return {"events": list(reversed(events)), "services": services, "summary": summary,
             "updated": updated, "active_alerts": active, "stale": stale}

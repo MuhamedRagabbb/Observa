@@ -21,7 +21,8 @@ from observa_reports.service import ReportService
 from ..views import monitoring_only, report_version
 from . import session
 from .activity import activity_for
-from .progress import incident_doc, pending_incidents, progress_for
+from .initial import initial_content
+from .progress import incident_doc, initial_progress_for, pending_incidents, progress_for
 
 router = APIRouter(include_in_schema=False)
 reports = ReportService()
@@ -111,8 +112,29 @@ def index(request: Request, conn: Connection = Depends(connection), viewer=Depen
     pending = pending_incidents(Path(settings.F1_REPORTS_DIR), Path(settings.F3_RUNS_DIR), reported_ids)
     for item in pending:
         item["activity"] = activity_for(item["doc"], Path(settings.F3_RUNS_DIR))
+        item["initial_progress"] = initial_progress_for(item["doc"], Path(settings.F3_RUNS_DIR))
     return templates.TemplateResponse(request, "index.html.j2", {
         "cards": cards, "pending": pending, **_page_context(request, viewer)})
+
+
+@router.get("/ui/incidents/{incident_id}/initial", response_class=HTMLResponse)
+def initial_report(incident_id: str, request: Request, conn: Connection = Depends(connection),
+                   viewer=Depends(session.ui_viewer)):
+    settings = request.app.state.settings
+    doc = incident_doc(Path(settings.F1_REPORTS_DIR), incident_id)
+    if doc is None:
+        raise HTTPException(404, "Incident not found")
+    content = initial_content(Path(settings.F1_REPORTS_DIR), Path(settings.F3_RUNS_DIR), incident_id)
+    if content is None:
+        raise HTTPException(404, "Initial report is still being prepared")
+    final_id = next((record.report_id for record in reports.catalog(conn)
+                     if reports.get(conn, record.report_id, record.version).content.overview.incident_id == incident_id), None)
+    return templates.TemplateResponse(request, "initial_report.html.j2", {
+        "incident": doc, "content": content, "final_id": final_id,
+        "initial_progress": initial_progress_for(doc, Path(settings.F3_RUNS_DIR)),
+        "progress": progress_for(doc, Path(settings.F3_RUNS_DIR), published=final_id is not None),
+        "activity": activity_for(doc, Path(settings.F3_RUNS_DIR), published=final_id is not None),
+        **_page_context(request, viewer)})
 
 
 @router.get("/ui/incidents/{incident_id}", response_class=HTMLResponse)
@@ -127,6 +149,8 @@ def incident_progress(incident_id: str, request: Request, conn: Connection = Dep
             return RedirectResponse(f"/ui/reports/{record.report_id}", status_code=303)
     return templates.TemplateResponse(request, "incident_progress.html.j2", {
         "incident": doc, "progress": progress_for(doc, Path(settings.F3_RUNS_DIR)),
+        "initial_progress": initial_progress_for(doc, Path(settings.F3_RUNS_DIR)),
+        "initial_available": initial_content(Path(settings.F1_REPORTS_DIR), Path(settings.F3_RUNS_DIR), incident_id) is not None,
         "activity": activity_for(doc, Path(settings.F3_RUNS_DIR)),
         **_page_context(request, viewer)})
 
@@ -176,12 +200,15 @@ def _report_page(request: Request, conn: Connection, report_id: str, version: in
     settings = request.app.state.settings
     incident_id = stored.content.overview.incident_id
     source_doc = incident_doc(Path(settings.F1_REPORTS_DIR), incident_id) or {"id": incident_id, "status": "resolved"}
+    initial_available = initial_content(Path(settings.F1_REPORTS_DIR), Path(settings.F3_RUNS_DIR), incident_id) is not None
     return templates.TemplateResponse(request, "report.html.j2", {
         "content": stored.content, "record": stored.record, "this": this, "history": history,
         "progress": progress_for({"id": stored.content.overview.incident_id},
                                  Path(request.app.state.settings.F3_RUNS_DIR), published=True),
         "activity": activity_for(source_doc, Path(settings.F3_RUNS_DIR),
                                  published=True, published_at=stored.record.created_at),
+        "initial_progress": initial_progress_for(source_doc, Path(settings.F3_RUNS_DIR)),
+        "initial_available": initial_available,
         "is_current": this.version == current, "current_version": current,
         "can_review": this.version == current and open_for_decision,
         "can_request_changes": this.version == current and can_request,
