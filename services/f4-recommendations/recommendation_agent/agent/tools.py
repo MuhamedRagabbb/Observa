@@ -28,12 +28,21 @@ class RecommendationProposal(BaseModel):
 @tool("SubmitRecommendations")
 def submit_recommendations(options: list[RecommendationProposal], runtime: ToolRuntime) -> Command:
     """Submit the complete set of evidence-grounded remediation, verification, or investigation options."""
-    incident_id = runtime.state["context"].incident_id
-    normalized = [ProposedOption(
-        recommendation_id=_stable_rec_id(incident_id, option.action_type,
-                                         option.target_service, option.action),
-        **option.model_dump(),
-    ) for option in options]
+    context = runtime.state["context"]
+    is_inconclusive = context.status == "inconclusive" or context.leading_candidate_id is None
+    normalized = [
+        ProposedOption(
+            recommendation_id=_stable_rec_id(
+                context.incident_id,
+                option.action_type,
+                option.target_service,
+                option.action,
+            ),
+            **option.model_dump(),
+        )
+        for option in options
+        if not (is_inconclusive and option.action_type == "remediation")
+    ]
     receipt = ToolMessage(content=f"Submitted {len(normalized)} recommendation options.",
                           tool_call_id=runtime.tool_call_id)
     return Command(update={"options": normalized, "messages": [receipt]})
