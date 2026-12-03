@@ -87,12 +87,23 @@ def recommend_with_state(
             "continuing with current incident evidence only."
         )
 
-    options = generate_recommendation_options(
-        context,
-        memory=memory,
-        llm=llm,
-        use_llm=use_llm,
-    )
+    if use_llm and llm is None:
+        # Match F3's tool-calling graph while preserving deterministic offline runs.
+        graph_client = LLMClient.from_env(optional=True)
+        if graph_client is None:
+            options = generate_recommendation_options(context, memory=memory, use_llm=False)
+        else:
+            from .graph import generate_options
+
+            options = generate_options(context, memory, model=graph_client._chat)
+    else:
+        # Scripted/injected clients keep the existing adapter path for callers and offline workflows.
+        options = generate_recommendation_options(
+            context,
+            memory=memory,
+            llm=llm,
+            use_llm=use_llm,
+        )
     validations = validate_recommendation_evidence(options, context, resolver=resolver)
     ranked_ids, top_id, details, status = rank_recommendation(options, validations, context)
 
