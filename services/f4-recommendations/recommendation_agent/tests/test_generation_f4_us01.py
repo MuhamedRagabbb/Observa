@@ -167,7 +167,7 @@ class OptionGenerationTests(unittest.TestCase):
         res_empty, st_empty = recommend_with_state(
             corr,
             resolver=CatalogEvidenceResolver(refs),
-            memory_lookup=lambda _i, _s: MemorySearchResult(status="ok", items=[]),
+            memory_lookup=lambda _i, _s, _q: MemorySearchResult(status="ok", items=[]),
             use_llm=False,
         )
         self.assertEqual(st_empty.memory_status, "ok")
@@ -175,7 +175,7 @@ class OptionGenerationTests(unittest.TestCase):
         self.assertEqual(res_empty.status, "completed")
 
         # Failed memory retrieval -> recorded warning, current evidence still produces recommendations
-        def fail_mem(_i, _s):
+        def fail_mem(_i, _s, _q):
             raise RuntimeError("F5 DB timeout")
 
         res_fail, st_fail = recommend_with_state(
@@ -209,7 +209,7 @@ class OptionGenerationTests(unittest.TestCase):
         res_mem, st_mem = recommend_with_state(
             corr,
             resolver=CatalogEvidenceResolver(refs),
-            memory_lookup=lambda _i, _s: [approved, unapproved],
+            memory_lookup=lambda _i, _s, _q: [approved, unapproved],
             use_llm=False,
         )
         self.assertEqual(st_mem.memory_items_count, 1)
@@ -284,7 +284,7 @@ class OptionGenerationTests(unittest.TestCase):
                 "root_cause_candidates": [
                     {
                         "candidate_id": "CAUSE-1",
-                        "description": "payments-service: gateway failure",
+                        "description": "payments-service: payment_failed payment_unavailable status 503",
                         "evidence_links": [],
                         "uncertainty": None,
                     }
@@ -314,6 +314,18 @@ class OptionGenerationTests(unittest.TestCase):
                 seeded_res = search_approved_incidents(ctx, f5_memory_lookup(seeded))
                 self.assertEqual(seeded_res.status, "ok")
                 self.assertGreaterEqual(len(seeded_res.items), 1)
+                self.assertTrue(all(len(item.relevance_basis.get("matched_terms", [])) >= 2
+                                    for item in seeded_res.items))
+
+                # A shared service alone must not make an unrelated old incident similar.
+                unrelated = ctx.model_copy(update={"root_cause_candidates": [
+                    ctx.root_cause_candidates[0].model_copy(update={
+                        "description": "payments-service: certificate rotation tls handshake"
+                    })
+                ]})
+                unrelated_res = search_approved_incidents(unrelated, f5_memory_lookup(seeded))
+                self.assertEqual(unrelated_res.status, "ok")
+                self.assertEqual(unrelated_res.items, [])
 
         # Also verify dict-shaped items returned by observa.f5_memory._record() normalize cleanly.
         dict_payload = {
@@ -338,7 +350,7 @@ class OptionGenerationTests(unittest.TestCase):
             ],
             "error": None,
         }
-        norm = search_approved_incidents(ctx, lambda _i, _s: dict_payload)
+        norm = search_approved_incidents(ctx, lambda _i, _s, _q: dict_payload)
         self.assertEqual(norm.status, "ok")
         self.assertEqual(len(norm.items), 1)
         self.assertEqual(norm.items[0].affected_services, ["payments-service"])

@@ -103,7 +103,16 @@ def test_limit_banner_names_the_limit(http, reviewed, engine):
     v1 = reviewed("payments_v1")
     set_state(engine, "limit_reached")
     html = http.get(f"/ui/reports/{v1.report_id}").text
-    assert "1 of 2" in html and "will not be re-investigated" in html.lower()
+    assert "The review limit of 2 rounds was reached" in html
+    assert "will not be re-investigated" in html.lower()
+
+
+def test_upstream_version_does_not_consume_another_review_round(http, reviewed):
+    v1 = reviewed("payments_v1")
+    reviewed("payments_v2_revised", expected_previous=1)
+    html = http.get(f"/ui/reports/{v1.report_id}").text
+    assert "Review round 1 of 2" in html
+    assert "Cycle 2 of 2" not in html
 
 
 def test_revision_failure_banner_shows_the_error(http, reviewed, engine):

@@ -50,6 +50,22 @@ class DetectionTests(unittest.TestCase):
     def test_normal_noise_has_no_incidents(self):
         self.assertEqual(self.run_case(None), [])
 
+    def test_bounded_loki_result_is_not_a_source_outage(self):
+        for t in (1000, 1010, 1020):
+            sample = snapshot(self.config, t)
+            sample["source_health"]["loki"] = "truncated"
+            incidents = self.engine.tick(sample)
+        self.assertEqual(incidents, [])
+
+    def test_actual_source_outage_stays_in_f1_without_app_handoff(self):
+        for t in (1000, 1010, 1020):
+            sample = snapshot(self.config, t)
+            sample["source_health"]["loki"] = "TimeoutError"
+            incidents = self.engine.tick(sample)
+        [incident] = incidents
+        self.assertEqual(incident["affected_services"], ["observability:loki"])
+        self.assertFalse(incident["handoff"]["ready_for_investigation"])
+
     def test_payments_dependency_cascade_groups(self):
         incidents = self.run_case("payments")
         self.assertEqual(len(incidents), 1)

@@ -1,5 +1,5 @@
 """Task 3.1: the read API over F7 report versions, with the F6 review-status projection."""
-from review_helpers import bundle
+from review_helpers import bundle, monitoring_bundle
 
 CONTRACT_REPORT_VERSION = {
     "report_id", "incident_id", "version", "previous_version", "content_ref", "content_digest",
@@ -51,11 +51,20 @@ def test_list_reports_returns_each_current_version(client, publish):
     assert all(set(item) == CONTRACT_REPORT_VERSION | {"title"} for item in listing)
 
 
+def test_list_reports_hides_monitoring_only_incidents(client, publish):
+    publish("payments_v1")
+    publish(monitoring_bundle())
+    listing = client.get("/api/v1/reports").json()
+    assert [item["incident_id"] for item in listing] == [bundle("payments_v1").incident.incident_id]
+
+
 def test_markdown_export_endpoint(client, publish):
     record = publish("payments_v1")
     response = client.get(f"/api/v1/reports/{record.report_id}/versions/1/report.md")
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/markdown")
+    assert response.headers["content-disposition"] == \
+        f'attachment; filename="{record.report_id}-v1.md"'
     assert response.text.startswith("# Incident report · INC-6558d5b7036a44934e9e")
 
 

@@ -32,8 +32,16 @@
     {% call banner("delivery_failed", "rose", "Processing stopped: delivery failed") %}
     {{ "Interpreting your feedback" if delivery_failure.event_type == "feedback.interpret.v1" else "Requesting the re-investigation" }}
     failed after {{ delivery_failure.attempts }} attempts{% if delivery_failure.last_error %}: <span class="font-mono">{{ delivery_failure.last_error }}</span>{% endif %}.
-    v{{ n }} is not approved. An operator can retry with
-    <code class="font-mono">POST /internal/v1/outbox/{{ delivery_failure.event_id }}/retry</code>.
+    Your change request was saved, but no revised report was produced. v{{ n }} remains unapproved.
+    {% if actions_available and viewer_can_review %}
+    <form method="post" action="/ui/reports/{{ this.report_id }}/v/{{ n }}/retry" class="mt-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button data-testid="retry-delivery-button" type="submit"
+              class="rounded-full border border-sky-300/40 bg-sky-400/15 px-4 py-2 text-sm font-medium text-sky-100 transition hover:bg-sky-400/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">
+        Retry {{ "feedback processing" if delivery_failure.event_type == "feedback.interpret.v1" else "re-investigation" }}
+      </button>
+    </form>
+    {% else %}Sign in with reviewer access to retry this request.{% endif %}
     {% endcall %}
   {% elif s == "clarification_needed" %}
     {% call banner(s, "attention", "Your feedback needs clarification") %}
@@ -55,7 +63,7 @@
     {% endcall %}
   {% elif s == "limit_reached" %}
     {% call banner(s, "rose", "Review limit reached") %}
-    Cycle {{ cycle.cycle_number }} of {{ review.max_review_cycles if review else "?" }}. Your change request was recorded but will not be re-investigated.
+    The review limit of {{ review.max_review_cycles if review else "?" }} rounds was reached. Your change request was recorded but will not be re-investigated.
     v{{ n }} stays unapproved; you can still approve it explicitly.
     {% endcall %}
   {% elif s == "approved" %}

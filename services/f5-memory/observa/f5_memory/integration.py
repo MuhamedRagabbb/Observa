@@ -1,9 +1,8 @@
-"""Proposed read-side connection points for F3 and F4.
+"""Read-side helpers for F3 and F4 incident-memory consumers.
 
-F3 is on ``main`` with its own memory lookup in a different shape (see docs/feature-5.md);
-F4 has no code. These functions return new dictionaries and never decide a current root
-cause or missing evidence. The write path from F6 is ``f6_handoff.IncidentMemorySink``;
-F3's current hook is served by ``f3_adapter.f3_memory_lookup``.
+These functions return new dictionaries; they never decide a current root cause or
+missing evidence. The F6 write path is ``f6_handoff.IncidentMemorySink``. See
+docs/feature-5.md for the current integrated flow.
 """
 
 from .validation import require

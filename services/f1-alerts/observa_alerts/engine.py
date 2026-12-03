@@ -34,7 +34,7 @@ def observations(snapshot, config, awaiting, startup_time):
         result.append({"rule": "source_unavailable", "service": "observability:" + source,
                        "family": "telemetry", "title": "Telemetry source degraded or unavailable",
                        "value": 0 if health == "ok" else 1, "unit": "boolean", "threshold": 0,
-                       "verdict": "good" if health == "ok" else "bad",
+                       "verdict": "good" if health in ("ok", "truncated") else "bad",
                        "evidence": {"source": source, "status": health, "observed_at": utc(now)}})
     for service in SERVICES:
         age = metrics.get("age", {}).get(service)
@@ -302,7 +302,8 @@ class Engine:
                 limit = 100 if kind == "logs" else 20
                 incident["evidence"][kind] = list(combined.values())[-limit:]
             incident["handoff"] = {
-                "ready_for_investigation": True,
+                "ready_for_investigation": not all(
+                    service.startswith("observability:") for service in incident["affected_services"]),
                 "query_window": {"start": utc(datetime.fromisoformat(incident["first_observed_at"].replace("Z", "+00:00")).timestamp()-120),
                                  "end": utc(now)},
                 "sources": self.config["urls"],

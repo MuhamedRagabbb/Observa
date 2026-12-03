@@ -266,7 +266,7 @@ def test_images_and_build_contexts(integrated):
         assert services[name]["build"] == {"context": "../..", "dockerfile": "apps/review-service/docker/Dockerfile"}, name
     reinvestigate = services["review-reinvestigate"]
     assert reinvestigate["image"] == "observa-review-agents:local"
-    assert reinvestigate["build"] == {"context": "../..", "dockerfile": "apps/review-service/docker/Dockerfile.agents"}
+    assert reinvestigate["build"] == {"context": "../..", "dockerfile": "apps/review-service/docker/Dockerfile.agents", "additional_contexts": {"agents_base": "service:investigate"}}
 
 
 def test_review_data_volume_is_shared_by_the_database_users(integrated):
@@ -362,7 +362,7 @@ def test_integrated_services_keep_secrets_in_env_files(integrated):
 
 def test_agents_image_extends_the_agents_base_and_runs_unprivileged():
     dockerfile = (SERVICE / "docker" / "Dockerfile.agents").read_text(encoding="utf-8")
-    assert [l for l in dockerfile.splitlines() if l.startswith("FROM ")] == ["FROM observa-agents:local"]
+    assert [l for l in dockerfile.splitlines() if l.startswith("FROM ")] == ["FROM agents_base"]
     for needle in ("libs/f6-hitl", "libs/f7-reports", "apps/review-service", "requirements.lock", "--no-deps", "pip check", "USER "):
         assert needle in dockerfile, needle
     for name in ("GROQ_API_KEY", "SESSION_SECRET", "SERVICE_TOKEN", "reviewers.json"):

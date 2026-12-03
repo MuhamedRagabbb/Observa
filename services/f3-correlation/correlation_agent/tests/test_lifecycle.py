@@ -11,6 +11,22 @@ from correlation_agent.docker.watch import discover, process_next
 
 
 class LifecycleTests(unittest.TestCase):
+    def test_monitoring_only_incident_is_not_queued_for_agents(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            doc = root / "INC-monitoring" / "incident.json"
+            doc.parent.mkdir()
+            doc.write_text(json.dumps({"id": "INC-monitoring", "status": "resolved", "snapshot_id": "r1",
+                                       "affected_services": ["observability:loki"]}))
+            with closing(sqlite3.connect(root / "queue.sqlite3")) as db:
+                discover(db, root)
+                self.assertEqual(db.execute("SELECT count(*) FROM report_jobs").fetchone()[0], 0)
+                # A queued job from an older version is also retired on discovery.
+                db.execute("INSERT INTO report_jobs(incident,phase,snapshot) VALUES ('INC-monitoring','final','r0')")
+                db.commit()
+                discover(db, root)
+                self.assertEqual(db.execute("SELECT done FROM report_jobs").fetchone()[0], 1)
+
     def test_open_close_retry_restart_and_closed_first(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

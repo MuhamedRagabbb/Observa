@@ -87,10 +87,10 @@ def correlate_once(reports_dir: Path, updated: InvestigationResult, ctx: RunCont
 def f5_recommendation_lookup(database: str) -> Callable:
     """F4's approved-incident lookup over F5's SQLite file, opened read-only per call (as F4's watcher
     does). A failure surfaces as F4's own `failed` memory search, never as fake matches."""
-    def lookup(incident_id, services):
+    def lookup(incident_id, services, query):
         from observa.f5_memory.service import IncidentMemory
         from recommendation_agent import f5_memory_lookup
-        return f5_memory_lookup(IncidentMemory(str(database), read_only=True))(incident_id, services)
+        return f5_memory_lookup(IncidentMemory(str(database), read_only=True))(incident_id, services, query)
     return lookup
 
 

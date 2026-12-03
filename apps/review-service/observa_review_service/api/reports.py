@@ -8,7 +8,7 @@ from sqlalchemy import Connection
 from observa_reports.render import render_markdown
 from observa_reports.service import ReportService
 
-from ..views import report_version
+from ..views import monitoring_only, report_version
 
 router = APIRouter(prefix="/api/v1/reports", tags=["reports"])
 reports = ReportService()
@@ -28,7 +28,10 @@ def _document(conn, request, stored):
 def list_reports(request: Request, conn: Connection = Depends(connection)) -> list[dict]:
     items = []
     for record in reports.catalog(conn):
-        title = reports.get(conn, record.report_id, record.version).content.overview.title
+        content = reports.get(conn, record.report_id, record.version).content
+        if monitoring_only(content):
+            continue
+        title = content.overview.title
         items.append({**report_version(conn, record, request.app.state.status_reader).model_dump(mode="json"),
                       "title": title})
     return items
@@ -54,4 +57,8 @@ def exact_version(report_id: str, version: int, request: Request, conn: Connecti
 @router.get("/{report_id}/versions/{version}/report.md", response_class=PlainTextResponse)
 def markdown(report_id: str, version: int, conn: Connection = Depends(connection)) -> PlainTextResponse:
     stored = reports.get(conn, report_id, version)
-    return PlainTextResponse(render_markdown(stored.content, stored.record), media_type="text/markdown")
+    return PlainTextResponse(
+        render_markdown(stored.content, stored.record),
+        media_type="text/markdown",
+        headers={"Content-Disposition": f'attachment; filename="{report_id}-v{version}.md"'},
+    )

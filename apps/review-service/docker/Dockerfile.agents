@@ -1,7 +1,7 @@
 # The review service's re-investigation worker: the agents image (F2/F3/F4/F5 and their LangChain stack)
-# plus F6, F7 and the review service. Build the base first (docker compose build in the root project).
-# Build context is the repository root:  docker build -f apps/review-service/docker/Dockerfile.agents -t observa-review-agents:local .
-FROM observa-agents:local
+# plus F6, F7 and the review service. Compose builds the investigate image first via agents_base.
+# For standalone Docker builds, pass --build-context agents_base=docker-image://observa-agents:local.
+FROM agents_base
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 
@@ -16,7 +16,7 @@ RUN python /tmp/missing_requirements.py apps/review-service/requirements.lock > 
 # They cannot stay: instructor 1.17.0 (F6 interpreter) needs jiter<0.15 while openai 3.60.0 needs jiter>=0.16, so
 # openai goes to the lock's 3.3.0 (and httpx with it) to keep `pip check` clean. LangChain/LangGraph are untouched.
 # A live LLM smoke test of F2/F3 on these versions is still pending.
-RUN python -m pip install --no-deps httpx==0.28.1 openai==3.3.0 jiter==0.14.0
+RUN python -m pip install --no-deps httpx==0.28.1 openai==3.3.0 jiter==0.14.0 langgraph==1.2.24
 
 COPY libs/f7-reports/pyproject.toml libs/f7-reports/pyproject.toml
 COPY libs/f7-reports/observa_reports/ libs/f7-reports/observa_reports/

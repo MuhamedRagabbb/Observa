@@ -13,6 +13,12 @@ from observa_reports.service import ReportVersion, ReviewStatus, VersionRecord
 StatusReader = Callable[[Connection, str, int], ReviewStatus]
 
 
+def monitoring_only(content) -> bool:
+    """F1 source-health incidents are diagnostics, not application reports for review."""
+    services = content.overview.affected_services
+    return bool(services) and all(service.startswith("observability:") for service in services)
+
+
 def pending_only(conn: Connection, report_id: str, version: int) -> ReviewStatus:
     return "pending_review"
 

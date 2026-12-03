@@ -11,8 +11,8 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from recommendation_agent import CatalogEvidenceResolver, EvidenceRef, recommend_with_state
-from recommendation_agent.agent.contracts import MemorySearchResult, build_correlation_context
-from recommendation_agent.agent.graph import SYSTEM_PROMPT_F4, generate_options
+from recommendation_agent.agent.contracts import ApprovedKnowledge, MemorySearchResult, build_correlation_context
+from recommendation_agent.agent.graph import SYSTEM_PROMPT_F4, _memory_payload, generate_options
 
 
 def _ts(hour: int, minute: int = 0) -> datetime:
@@ -74,6 +74,20 @@ class _FakeClient:
 
 
 class GraphPathTests(unittest.TestCase):
+    def test_historical_memory_is_bounded_for_model_input(self):
+        item = ApprovedKnowledge(
+            knowledge_id="K-1", source_incident_id="INC-old", approved_report_id="RPT-old",
+            approved_version=1, approval_decision_id="DEC-old", approved_at=_ts(10),
+            reviewed_assessment="A" * 20000, verified_root_cause="B" * 20000,
+            findings=[{"private_detail": "C" * 20000}],
+            accepted_recommendations=[{"action": "D" * 20000}],
+        )
+        payload = _memory_payload(MemorySearchResult(status="ok", items=[item] * 10))
+        self.assertEqual(len(payload["items"]), 1)
+        self.assertLess(len(str(payload)), 4000)
+        self.assertNotIn("private_detail", str(payload))
+        self.assertEqual(payload["items"][0]["knowledge_id"], "K-1")
+
     def test_inconclusive_f3_discards_remediation_from_published_result(self):
         eid = "INC-inc/r1/logs#timeout"
         corr = {
