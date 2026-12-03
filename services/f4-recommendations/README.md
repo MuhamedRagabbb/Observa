@@ -49,3 +49,5 @@ python -m unittest discover -s services/f4-recommendations/recommendation_agent/
 ## Docker pipeline
 
 The root [`compose.yaml`](../../compose.yaml) runs the `recommend` watcher after `investigate` starts. It waits for each F3 output, validates against F1 retained evidence, reads approved F5 memory in read-only mode, then writes `f4/output.json`, `f4/output.md`, and `f4/state.json` alongside the corresponding F3 run. Initial and final results are separately checkpointed. The watcher retries a failed processing step on its next scan; successful input revisions are not processed again. Set `F4_USE_LLM=0` for local deterministic runs.
+
+For both the normal watcher and reviewer **Request changes**, F4 uses `GROQ_API_KEY` from `services/f4-recommendations/recommendation_agent/.env` when that optional file contains a key. Otherwise it uses F2's key from `services/f2-investigation/.env`. The review reinvestigation worker mounts the optional F4 config directory read-only, so the file need not exist when the stack starts. Recreate `recommend` and `review-reinvestigate` after changing keys; do not commit `.env` files.

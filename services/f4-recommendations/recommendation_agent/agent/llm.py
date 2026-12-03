@@ -21,6 +21,18 @@ class LLMProviderError(RuntimeError):
 
 
 def _env_value(name: str) -> str | None:
+    # The review reinvestigation worker shares its process with F2. Read F4's
+    # separate mounted config first, then fall back to F2's environment.
+    f4_env_file = os.environ.get("F4_ENV_FILE")
+    if f4_env_file:
+        path = Path(f4_env_file)
+        if path.is_file():
+            value = dotenv_values(path, encoding="utf-8-sig", interpolate=False).get(name)
+            if value:
+                return value
+        # In the shared review worker, a missing optional F4 file means F2's
+        # environment is the fallback; never consult an unrelated local file.
+        return os.environ.get(name) or None
     value = os.environ.get(name)
     if value:
         return value

@@ -86,6 +86,7 @@ services:
       REINVESTIGATOR: f2
       REINVESTIGATION_LEASE_SECONDS: "1800"  # the worker refuses anything below 1320
       OBSERVA_MEMORY_DB: /memory/incident-memory-v3.sqlite3
+      F4_ENV_FILE: /run/f4-config/.env
       LOKI_URL: http://loki:3100
       PROMETHEUS_URL: http://prometheus:9090
     entrypoint:
@@ -113,6 +114,12 @@ services:
       - type: bind  # F3 reads its key from this file when GROQ_API_KEY is unset (as in `investigate`)
         source: ../../services/f3-correlation/correlation_agent/.env
         target: /app/services/f3-correlation/correlation_agent/.env
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind  # The directory exists even when F4's optional .env does not.
+        source: ../../services/f4-recommendations/recommendation_agent
+        target: /run/f4-config
         read_only: true
         bind:
           create_host_path: false
