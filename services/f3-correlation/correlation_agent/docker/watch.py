@@ -36,6 +36,14 @@ def discover(db, reports: Path):
                 sid = doc.get("snapshot_id")
                 if not sid or path.parent.name != doc.get("id") or doc.get("status") not in ("open", "resolved"):
                     continue
+                services = doc.get("affected_services") or []
+                monitoring_only = bool(services) and all(
+                    service.startswith("observability:") for service in services)
+                if monitoring_only or (doc.get("handoff") or {}).get("ready_for_investigation") is False:
+                    # F1 records monitoring health, but it is not an application investigation.
+                    db.execute("UPDATE report_jobs SET done=1, claimed_until=0 WHERE incident=? AND done=0",
+                               (doc["id"],))
+                    continue
                 phase = "final" if doc["status"] == "resolved" else "initial"
                 if phase == "final":
                     db.execute("""UPDATE report_jobs SET done=1 WHERE incident=? AND phase=\'final\'

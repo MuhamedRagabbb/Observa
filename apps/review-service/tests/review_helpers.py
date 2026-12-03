@@ -17,6 +17,20 @@ def bundle(name) -> ReportInputs:
     return ReportInputs.model_validate(load("bundles", name))
 
 
+def monitoring_bundle() -> ReportInputs:
+    """A legacy source-health report used to verify review catalog filtering."""
+    data = bundle("payments_v1").model_dump(mode="json")
+    incident_id = "INC-MONITORING-LOKI"
+    data["incident"].update(incident_id=incident_id, title="Telemetry source unavailable",
+                            affected_services=["observability:loki"])
+    for part in ("investigation", "correlation", "recommendations"):
+        if data[part] is not None:
+            data[part]["incident_id"] = incident_id
+    for alert in data["alerts"]:
+        alert["service"] = "observability:loki"
+    return ReportInputs.model_validate(data)
+
+
 def sha(token: str) -> str:
     import hashlib
     return hashlib.sha256(token.encode()).hexdigest()

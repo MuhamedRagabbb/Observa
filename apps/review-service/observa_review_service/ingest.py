@@ -54,6 +54,9 @@ def ingest_once(bundles: RunBundles, client: httpx.Client, token: str) -> int:
             inputs = bundles.latest(folder)
             if inputs is None:
                 continue
+            services = inputs.incident.affected_services
+            if services and all(service.startswith("observability:") for service in services):
+                continue  # Monitoring health belongs in F1, not the application review queue.
             body = json.dumps(inputs.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
             digest = hashlib.sha256(body.encode()).hexdigest()
             if digest == _recorded_digest(folder):

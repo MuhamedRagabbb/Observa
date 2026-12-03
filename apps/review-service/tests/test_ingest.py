@@ -1,5 +1,6 @@
 """The ingest watcher: posts changed run bundles to the review service, once per change."""
 import json
+from types import SimpleNamespace
 
 import httpx
 
@@ -21,6 +22,19 @@ class FakeService:
 
     def client(self):
         return httpx.Client(transport=httpx.MockTransport(self), base_url="http://review.test")
+
+
+def test_ingest_skips_monitoring_only_incident(tmp_path):
+    folder = tmp_path / "INC-monitoring"
+    folder.mkdir()
+    bundles = SimpleNamespace(
+        folders=lambda: [folder],
+        latest=lambda _folder: SimpleNamespace(
+            incident=SimpleNamespace(affected_services=["observability:loki"])))
+    service = FakeService()
+    with service.client() as client:
+        assert ingest.ingest_once(bundles, client, TOKEN) == 0
+    assert service.posts == []
 
 
 def state(base):

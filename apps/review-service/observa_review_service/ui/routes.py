@@ -18,7 +18,7 @@ from sqlalchemy import Connection
 from observa_reports.errors import ReportError
 from observa_reports.service import ReportService
 
-from ..views import report_version
+from ..views import monitoring_only, report_version
 from . import session
 
 router = APIRouter(include_in_schema=False)
@@ -99,6 +99,8 @@ def index(request: Request, conn: Connection = Depends(connection), viewer=Depen
     cards = []
     for record in reports.catalog(conn):
         stored = reports.get(conn, record.report_id, record.version)
+        if monitoring_only(stored.content):
+            continue
         cards.append({"version": report_version(conn, record, request.app.state.status_reader),
                       "content": stored.content})
     return templates.TemplateResponse(request, "index.html.j2", {"cards": cards, **_page_context(request, viewer)})
@@ -123,6 +125,8 @@ def _report_page(request: Request, conn: Connection, report_id: str, version: in
     except ReportError as exc:
         status = 404 if exc.envelope.code == "NOT_FOUND" else 503
         return templates.TemplateResponse(request, "error.html.j2", {"envelope": exc.envelope}, status_code=status)
+    if monitoring_only(stored.content):
+        return RedirectResponse("/ui", status_code=303)
     reader = request.app.state.status_reader
     history = [report_version(conn, r, reader) for r in reports.history(conn, report_id)]
     current = history[-1].version

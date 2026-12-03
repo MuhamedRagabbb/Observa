@@ -3,7 +3,7 @@ import re
 
 from observa_reports.inputs import ReportInputs
 
-from review_helpers import load
+from review_helpers import load, monitoring_bundle
 
 
 def page(client, record, version=None):
@@ -92,6 +92,16 @@ def test_index_lists_reports_with_status(client, publish):
     html = client.get("/ui").text
     assert html.count('data-testid="report-card"') == 2
     assert "Observed regression symptoms in orders-service" in html
+
+
+def test_monitoring_only_report_is_hidden_from_review_ui(client, publish):
+    publish("payments_v1")
+    monitoring = publish(monitoring_bundle())
+    html = client.get("/ui").text
+    assert html.count('data-testid="report-card"') == 1
+    assert "Telemetry source unavailable" not in html
+    detail = client.get(f"/ui/reports/{monitoring.report_id}", follow_redirects=False)
+    assert detail.status_code == 303 and detail.headers["location"] == "/ui"
 
 
 def test_unknown_report_page_is_404_html(client, publish):
