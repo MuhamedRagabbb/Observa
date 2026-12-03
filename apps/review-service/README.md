@@ -1,6 +1,6 @@
 # OBSERVA review service (F7 reports + F6 human review)
 
-This service turns an incident's F1–F4 outputs into a versioned report (F7) and puts every version in front of an SRE reviewer (F6). The reviewer either approves that exact version or requests changes in writing. An approved version is handed to incident memory (F5). A change request is interpreted into structured revision requests, sent to F2 for a targeted re-investigation, and the revised report comes back as the next version for another review. Nothing is approved automatically.
+This service waits for F1 to resolve an incident and for the final F2, F3, and F4 outputs before publishing one report (F7) for an SRE reviewer (F6). Before publication, `/ui` lists the incident as preparing and `/ui/incidents/<incident-id>` shows its current F1–F4 step. The reviewer either approves that exact version or requests changes in writing. An approved version is handed to incident memory (F5). A change request is interpreted into structured revision requests, sent to F2 for a targeted re-investigation, and the revised report comes back as the next version for another review. Nothing is approved automatically. Subsequent automatic upstream changes do not create versions; only the review revision flow does. Reports and versions published before this change remain in the database.
 
 The root integrated Compose stack uses real F2-F5 services. The standalone review Compose file is a smaller UI demo: it can seed reports from fixtures, write approved decisions to a local file sink, and use a fixture-based re-investigator.
 
@@ -49,7 +49,7 @@ The UI listens on 127.0.0.1:8095 only. The compose project is called `observa-re
 
 | Service | Image | Role |
 | --- | --- | --- |
-| `review` | `observa-review-service:local` | UI and API on `127.0.0.1:8095`, database in the `review-data` volume (`observa_review-data`) |
+| `review` | `observa-review-service:local` | UI and API on `127.0.0.1:8095`, database in the `review-data` volume (`observa_review-data`); reads F1 reports and run artifacts for per-incident progress |
 | `review-worker` | `observa-review-service:local` | `--events memory,interpret` with `MEMORY_SINK=f5`; the only service that writes the F5 database (`../data` mounted read-write at `/memory`) |
 | `review-reinvestigate` | `observa-review-agents:local` | `--events reinvestigation` with `REINVESTIGATOR=f2`; runs F2/F3/F4 for reviewer follow-ups, reads `/memory` read-only and writes checkpoints under `/runs` |
 | `review-ingest` | `observa-review-service:local` | `python -m observa_review_service.ingest --loop`; posts finished run folders to `review` |

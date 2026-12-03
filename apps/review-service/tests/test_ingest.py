@@ -1,4 +1,4 @@
-"""The ingest watcher: posts changed run bundles to the review service, once per change."""
+"""The ingest watcher posts a final bundle once and retries transient failures."""
 import json
 from types import SimpleNamespace
 
@@ -10,6 +10,16 @@ from observa_review_service.adapters.run_bundles import RunBundles
 from run_fixtures import dump, f1_doc, f1_snapshot, f2_result, f3_public, f3_state, f4_result, make_run, resolved
 
 TOKEN = "service-token"
+
+
+ProductionRunBundles = RunBundles
+
+
+class RunBundles(ProductionRunBundles):
+    """Legacy ingest fixtures exercise posting mechanics without final run artifacts."""
+
+    def final_ready(self, folder):
+        return self.latest(folder)
 
 
 class FakeService:
@@ -29,7 +39,7 @@ def test_ingest_skips_monitoring_only_incident(tmp_path):
     folder.mkdir()
     bundles = SimpleNamespace(
         folders=lambda: [folder],
-        latest=lambda _folder: SimpleNamespace(
+        final_ready=lambda _folder: SimpleNamespace(
             incident=SimpleNamespace(affected_services=["observability:loki"])))
     service = FakeService()
     with service.client() as client:
@@ -41,7 +51,7 @@ def state(base):
     return json.loads((base / "f6" / "ingested.json").read_text(encoding="utf-8"))
 
 
-def test_ingest_posts_once_per_change(tmp_path):
+def test_ingest_posts_final_bundle_once(tmp_path):
     reports, runs, base = make_run(tmp_path, f2=f2_result(), f3=f3_public(), f4=f4_result())
     bundles, service = RunBundles(reports, runs), FakeService()
     with service.client() as client:
@@ -54,22 +64,41 @@ def test_ingest_posts_once_per_change(tmp_path):
         assert state(base)["outcome"] == "posted"
 
         dump(base / "f4" / "output.json", f4_result(action="Restart the pool"))
+        assert ingest.ingest_once(bundles, client, TOKEN) == 0
+        assert len(service.posts) == 1  # published final content stays fixed until reviewer feedback
+
+
+def test_real_ingest_waits_for_final_analysis_and_posts_one_report(tmp_path):
+    reports, runs, base = make_run(tmp_path, f2=f2_result("initial"),
+                                   f3=f3_public("opening"), f4=f4_result("opening"), stage="initial")
+    f1_snapshot(reports, f1_doc("open"), "open-snapshot")
+    bundles, service = ProductionRunBundles(reports, runs), FakeService()
+    with service.client() as client:
+        assert ingest.ingest_once(bundles, client, TOKEN) == 0
+        f1_snapshot(reports, resolved(f1_doc("open")), "final-snapshot")
+        dump(base / "f2" / "investigation.json", f2_result("final"))
+        dump(base / "f3" / ".state" / "correlation.json", {
+            "source_run_id": "final", "report": {"history": {"phase": "final", "snapshot_id": "final-snapshot"}}})
+        assert ingest.ingest_once(bundles, client, TOKEN) == 0
+        dump(base / "f3" / "output.json", f3_public("final-correlation"))
+        assert ingest.ingest_once(bundles, client, TOKEN) == 0
+        dump(base / "f4" / "output.json", f4_result("final-correlation"))
         assert ingest.ingest_once(bundles, client, TOKEN) == 1
-        assert len(service.posts) == 2
-        assert service.posts[1][2]["recommendations"]["recommendation_options"][0]["action"] == "Restart the pool"
+        assert ingest.ingest_once(bundles, client, TOKEN) == 0
+    assert len(service.posts) == 1
+    assert service.posts[0][2]["incident"]["end_time"] is not None
 
 
-def test_ingest_reposts_when_assembly_changes_but_inputs_do_not(tmp_path, monkeypatch):
+def test_ingest_does_not_repost_when_assembly_changes(tmp_path, monkeypatch):
     reports, runs, base = make_run(tmp_path, f2=f2_result(), f3=f3_public(), f4=f4_result())
     bundles, service = RunBundles(reports, runs), FakeService()
     with service.client() as client:
         assert ingest.ingest_once(bundles, client, TOKEN) == 1
         assert ingest.ingest_once(bundles, client, TOKEN) == 0
         monkeypatch.setattr(ingest, "report_digest", lambda _content: "new-assembly")
-        assert ingest.ingest_once(bundles, client, TOKEN) == 1
         assert ingest.ingest_once(bundles, client, TOKEN) == 0
-    assert len(service.posts) == 2
-    assert service.posts[0][2] == service.posts[1][2]
+        assert ingest.ingest_once(bundles, client, TOKEN) == 0
+    assert len(service.posts) == 1
 
 
 def test_a_later_f1_resolution_does_not_rewrite_an_earlier_run(tmp_path):
@@ -133,7 +162,7 @@ def test_ingest_survives_a_half_written_output(tmp_path):
     assert service.posts == []
 
 
-def test_main_once_uses_settings(tmp_path, monkeypatch):
+def test_main_once_waits_for_final_outputs(tmp_path, monkeypatch):
     reports, runs, base = make_run(tmp_path, f2=f2_result())
     service = FakeService()
     monkeypatch.chdir(tmp_path)
@@ -142,7 +171,7 @@ def test_main_once_uses_settings(tmp_path, monkeypatch):
     monkeypatch.setattr(ingest, "make_client", lambda url: httpx.Client(transport=httpx.MockTransport(service),
                                                                         base_url=url))
     assert ingest.main(["--once", "--reports-dir", str(reports), "--runs-dir", str(runs)]) == 0
-    assert len(service.posts) == 1
+    assert len(service.posts) == 0
 
 
 import pytest

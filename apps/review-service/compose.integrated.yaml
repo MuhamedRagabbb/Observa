@@ -36,6 +36,18 @@ services:
     volumes:
       - *review-data
       - type: bind
+        source: ../../services/f1-alerts/reports
+        target: /reports
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../services/f3-correlation/correlation_agent/runs
+        target: /runs
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
         source: ./reviewers.json
         target: /run/config/reviewers.json
         read_only: true

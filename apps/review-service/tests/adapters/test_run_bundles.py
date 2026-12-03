@@ -74,6 +74,28 @@ def test_latest_prefers_final_over_initial(tmp_path):
     assert inputs.recommendations.recommendation_options[0].action == "Final action"
 
 
+def test_final_ready_waits_for_resolved_f1_and_all_final_outputs(tmp_path):
+    reports, runs, base = make_run(tmp_path, f2=f2_result("opening"), f3=f3_public("corr-open"),
+                                   f4=f4_result("corr-open"), stage="initial")
+    f1_snapshot(reports, f1_doc("open"), "r3-open")
+    bundles = RunBundles(reports, runs)
+    assert bundles.final_ready(base) is None
+
+    closed = f1_snapshot(reports, resolved(f1_doc("open")), "r4-final")
+    assert closed["status"] == "resolved" and bundles.final_ready(base) is None
+    dump(base / "f2" / "investigation.json", f2_result("final"))
+    dump(base / "f3" / ".state" / "correlation.json", {
+        "source_run_id": "final", "report": {"history": {"phase": "final", "snapshot_id": "r4-final"}}})
+    assert bundles.final_ready(base) is None  # F3 and F4 still mirror the opening pass
+    dump(base / "f3" / "output.json", f3_public("corr-final"))
+    assert bundles.final_ready(base) is None
+    dump(base / "f4" / "output.json", f4_result("corr-final"))
+    ready = bundles.final_ready(base)
+    assert ready is not None and ready.incident.end_time is not None
+    assert ready.investigation.run_id == "final"
+    assert ready.correlation.run_id == "corr-final"
+
+
 def test_final_report_uses_peak_metrics_when_opening_snapshot_had_none(tmp_path):
     opening = f2_result("opening")
     opening.metrics_output.status = "inconclusive"

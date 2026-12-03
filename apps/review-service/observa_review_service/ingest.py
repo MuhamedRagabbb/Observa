@@ -1,4 +1,4 @@
-"""Ingest watcher: posts each run folder's ReportInputs to the review service whenever its content changes.
+"""Ingest watcher: posts one final ReportInputs bundle per incident after F1 resolves.
 
     python -m observa_review_service.ingest --once | --loop [--interval 5] --reports-dir DIR --runs-dir DIR
 
@@ -33,11 +33,11 @@ def _state_path(folder: Path) -> Path:
     return folder / "f6" / "ingested.json"
 
 
-def _recorded_digest(folder: Path) -> str | None:
+def _recorded_state(folder: Path) -> dict:
     try:
-        return json.loads(_state_path(folder).read_text(encoding="utf-8")).get("digest")
+        return json.loads(_state_path(folder).read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return None
+        return {}
 
 
 def _record(folder: Path, digest: str, outcome: str, status: int) -> None:
@@ -53,17 +53,19 @@ def ingest_once(bundles: RunBundles, client: httpx.Client, token: str) -> int:
     posts = 0
     for folder in bundles.folders():
         try:
-            inputs = bundles.latest(folder)
+            inputs = bundles.final_ready(folder)
             if inputs is None:
                 continue
             services = inputs.incident.affected_services
             if services and all(service.startswith("observability:") for service in services):
                 continue  # Monitoring health belongs in F1, not the application review queue.
             body = json.dumps(inputs.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
-            # The same upstream inputs can assemble into corrected content after an F7 fix.
-            # Include the rendered content digest so such a fix is published as a new version.
+            # Include assembled content in the digest for safe retries before the first publish.
             digest = hashlib.sha256(body.encode() + report_digest(assemble(inputs)).encode()).hexdigest()
-            if digest == _recorded_digest(folder):
+            previous = _recorded_state(folder)
+            if previous.get("outcome") == "posted" or previous.get("digest") == digest:
+                # Final content is immutable once handed to human review. A later change needs
+                # an explicit reviewer request, never another automatic upstream version.
                 continue
             response = client.post("/internal/v1/reports", content=body,
                                    headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})

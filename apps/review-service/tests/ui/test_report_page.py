@@ -1,9 +1,13 @@
 """Task 3.2: the reviewer dashboard (Jinja2 + Tailwind), read-only until F6 provides the review gate."""
 import re
+from fastapi.testclient import TestClient
 
 from observa_reports.inputs import ReportInputs
+from observa_review_service.app import create_app
+from observa_review_service.settings import Settings
 
 from review_helpers import load, monitoring_bundle
+from run_fixtures import OPEN_ID, dump, f1_doc, f3_public, f4_result, resolved
 
 
 def page(client, record, version=None):
@@ -92,6 +96,46 @@ def test_index_lists_reports_with_status(client, publish):
     html = client.get("/ui").text
     assert html.count('data-testid="report-card"') == 2
     assert "Observed regression symptoms in orders-service" in html
+
+
+def test_incident_is_visible_before_final_report_with_english_progress(engine, tmp_path):
+    reports = tmp_path / "reports"
+    runs = tmp_path / "runs"
+    doc = f1_doc("open")
+    dump(reports / OPEN_ID / "incident.json", doc)
+    settings = Settings(F1_REPORTS_DIR=str(reports), F3_RUNS_DIR=str(runs),
+                        REVIEWERS_FILE=str(tmp_path / "none.json"))
+    with TestClient(create_app(settings=settings, engine=engine, f6=False)) as http:
+        index = http.get("/ui").text
+        assert 'data-testid="pending-incident-card"' in index
+        assert "Preparing final report" in index and "F1 · Incident monitoring" in index
+        page = http.get(f"/ui/incidents/{OPEN_ID}").text
+        assert 'data-testid="incident-progress"' in page
+        assert 'data-step="0" data-state="active"' in page
+        assert "Incident detected" in page
+        closed = {**resolved(doc), "snapshot_id": "final-ui"}
+        dump(reports / OPEN_ID / "incident.json", closed)
+        page = http.get(f"/ui/incidents/{OPEN_ID}").text
+        assert 'data-step="1" data-state="active"' in page
+        assert "Incident resolved" in page
+        run = runs / OPEN_ID
+        dump(run / "f3" / ".state" / "correlation.json", {
+            "report": {"history": {"phase": "final", "snapshot_id": "final-ui"}}})
+        page = http.get(f"/ui/incidents/{OPEN_ID}").text
+        assert 'data-step="2" data-state="active"' in page
+        dump(run / "f3" / "output.json", f3_public())
+        page = http.get(f"/ui/incidents/{OPEN_ID}").text
+        assert 'data-step="3" data-state="active"' in page
+        dump(run / "f4" / "output.json", f4_result())
+        page = http.get(f"/ui/incidents/{OPEN_ID}").text
+        assert 'data-step="4" data-state="active"' in page
+        assert http.get("/ui/incidents/INC-unknown").status_code == 404
+
+
+def test_published_report_shows_human_review_as_current_step(client, publish):
+    html = page(client, publish("payments_v1"))
+    assert 'data-step="5" data-state="active"' in html
+    assert "Current: Human review" in html
 
 
 def test_monitoring_only_report_is_hidden_from_review_ui(client, publish):

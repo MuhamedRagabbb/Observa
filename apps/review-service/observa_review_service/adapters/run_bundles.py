@@ -216,6 +216,31 @@ class RunBundles:
         impact = InvestigationResult.model_validate(_read(impact_path)) if impact_path and impact_path.is_file() else None
         return self.inputs_from(doc, investigation, correlation, recommendation, impact=impact)
 
+    def final_ready(self, folder: Path) -> ReportInputs | None:
+        """Return a complete, pinned final bundle; opening and half-published stages stay private."""
+        f2 = folder / "f2" / "investigation.json"
+        state = folder / "f3" / ".state" / "correlation.json"
+        f3 = folder / "f3" / "output.json"
+        f4 = folder / "f4" / "output.json"
+        if not all(path.is_file() for path in (f2, state, f3, f4)):
+            return None
+        history = (_read(state).get("report") or {}).get("history") or {}
+        if history.get("phase") != "final":
+            return None
+        investigation = InvestigationResult.model_validate(_read(f2))
+        if _read(state).get("source_run_id") != investigation.run_id:
+            return None
+        doc, pin = self.incident_doc_for(f2, investigation)
+        if doc is None or doc.get("status") != "resolved" or pin != history.get("snapshot_id"):
+            return None
+        current = self._incident_doc(investigation.incident_id)
+        if current is None or current.get("snapshot_id") != pin:
+            return None  # F1 moved again while F3/F4 were finishing.
+        if f3.stat().st_mtime_ns < state.stat().st_mtime_ns or f4.stat().st_mtime_ns < f3.stat().st_mtime_ns:
+            return None  # The unsuffixed F3/F4 files still mirror the opening run.
+        inputs = self.latest(folder)
+        return inputs if inputs and inputs.correlation and inputs.recommendations else None
+
     @staticmethod
     def _investigations(folder: Path) -> list[Path]:
         """Every F2 investigation a version can cite: F2's own outputs, then each human revision's

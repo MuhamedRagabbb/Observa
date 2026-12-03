@@ -46,11 +46,11 @@ def test_publish_intake_opens_a_review_cycle_and_is_idempotent(http, engine):
     assert bad.status_code == 422 and bad.json()["code"] == "VALIDATION_ERROR"
 
 
-def test_upstream_update_publishes_next_version_and_supersedes_the_open_cycle(http, engine):
+def test_upstream_update_cannot_create_another_version(http, engine):
     http.post("/internal/v1/reports", json=body("payments_v1"), headers=SERVICE)
     v2 = http.post("/internal/v1/reports", json=body("payments_v2_revised"), headers=SERVICE)
-    assert v2.status_code == 201 and v2.json()["version"] == 2
-    assert states(engine) == [(1, "superseded"), (2, "pending_review")]
+    assert v2.status_code == 409 and v2.json()["code"] == "VERSION_CONFLICT"
+    assert states(engine) == [(1, "pending_review")]
 
 
 def _reinvestigating(engine, report_id):

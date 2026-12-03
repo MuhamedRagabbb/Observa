@@ -1,6 +1,6 @@
 """Internal service endpoints (Bearer service token whose sha256 is SERVICE_TOKEN_SHA256; closed when unset).
 
-    POST /internal/v1/reports                                  F7 publish intake: v1, or vN+1 for an upstream update
+    POST /internal/v1/reports                                  F7 publish intake: final v1 only
     POST /internal/v1/reports/{report_id}/revisions            F2's revised findings for a reinvestigating cycle
     POST /internal/v1/reinvestigations/{request_id}/failed     F2 could not revise: vN stays current
     POST /internal/v1/outbox/{event_id}/retry                  requeue a failed outbox event
@@ -15,9 +15,8 @@ from sqlalchemy import func, select
 
 from observa_hitl.feedback import handle_revision_failed, handle_revision_ready
 from observa_hitl.outbox import Outbox
-from observa_reports.errors import ReportError
 from observa_reports.inputs import ReportInputs
-from observa_reports.service import ReportService, RevisionRef
+from observa_reports.service import ReportService
 from observa_reports.tables import report_versions
 
 from ..db import unit_of_work
@@ -59,18 +58,11 @@ def _record(record, status: int) -> JSONResponse:
 @router.post("/reports", status_code=201)
 def publish(inputs: ReportInputs, request: Request) -> JSONResponse:
     """Publish a report version and open its review cycle. An identical republish is 200 with the same
-    version; new content for an existing report becomes the next version (CAS on the current head)."""
+    version; changed content requires the review revision endpoint."""
     reports = ReportService()
     with unit_of_work(request.app.state.engine) as conn:
         before = conn.execute(select(func.count()).select_from(report_versions)).scalar_one()
-        try:
-            record = reports.publish(conn, inputs)
-        except ReportError as exc:
-            current = (exc.envelope.details or {}).get("current_version")
-            if exc.envelope.code != "VERSION_CONFLICT" or current is None:
-                raise
-            record = reports.publish(conn, inputs, revision_of=RevisionRef(review_cycle_id=None,
-                                                                           expected_previous=current))
+        record = reports.publish(conn, inputs)
         _gate(request).open(conn, record.report_id, record.version)
         created = conn.execute(select(func.count()).select_from(report_versions)).scalar_one() > before
     return _record(record, 201 if created else 200)

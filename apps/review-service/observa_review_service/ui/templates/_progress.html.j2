@@ -1,0 +1,17 @@
+<section data-testid="incident-progress" class="mb-7 rounded-2xl border border-sky-300/20 bg-slate-950/60 p-5 shadow-[0_18px_45px_-30px_rgb(0_0_0/0.9)] backdrop-blur-xl sm:p-7" aria-label="Report progress">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h2 class="font-serif text-2xl font-semibold text-slate-50">Report progress</h2>
+    <span data-testid="current-step" class="rounded-full border border-sky-400/35 bg-sky-400/10 px-3 py-1 text-xs font-medium text-sky-100">{{ "Review complete" if review_done | default(false) else "Current: " ~ progress.label }}</span>
+  </div>
+  <p class="mt-2 text-sm text-slate-400">The final report is published after the incident resolves and F2–F4 finish. Report versions are created only after a reviewer requests changes.</p>
+  <ol class="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+    {% for step in progress.steps %}
+    {% set done = loop.index0 < progress.active or (loop.index0 == progress.active and review_done | default(false)) %}
+    {% set active = loop.index0 == progress.active and not (review_done | default(false)) %}
+    <li data-step="{{ loop.index0 }}" data-state="{{ 'done' if done else 'active' if active else 'waiting' }}" class="flex items-center gap-3 rounded-xl border px-3 py-3 text-sm {{ 'border-emerald-400/25 bg-emerald-400/[0.06] text-emerald-100' if done else 'border-sky-400/45 bg-sky-400/[0.09] text-sky-50' if active else 'border-white/10 bg-white/[0.02] text-slate-500' }}">
+      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold {{ 'border-emerald-400/40' if done else 'border-sky-400/50' if active else 'border-white/15' }}">{{ '✓' if done else loop.index }}</span>
+      <span>{{ step }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+</section>

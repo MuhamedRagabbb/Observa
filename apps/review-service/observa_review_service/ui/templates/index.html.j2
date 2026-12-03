@@ -13,11 +13,11 @@
 <div class="flex flex-col gap-7 lg:flex-row lg:items-center lg:justify-between">
   <div class="min-w-0">
   <h1 class="bg-gradient-to-b from-white via-slate-50 to-sky-200/90 bg-clip-text pb-1 font-serif text-[3rem] font-bold leading-[1] tracking-[-0.025em] text-transparent [filter:drop-shadow(0_2px_14px_rgb(2_6_23/0.95))_drop-shadow(0_0_28px_rgb(125_211_252/0.18))] sm:text-[4.25rem] lg:text-[4.75rem]">Incident reports</h1>
-  <p class="mt-3 max-w-md text-[15px] leading-6 text-slate-200 [text-shadow:0_1px_3px_rgb(2_6_23/1),0_1px_12px_rgb(2_6_23/0.95)]">The current version of each report. Every version stays a draft until a human reviews it.</p>
+  <p class="mt-3 max-w-md text-[15px] leading-6 text-slate-200 [text-shadow:0_1px_3px_rgb(2_6_23/1),0_1px_12px_rgb(2_6_23/0.95)]">Follow active incidents here. A final report appears after the incident resolves and the analysis finishes.</p>
   </div>
   {# Floating glass pill: four counts split by hairlines, the number in its status colour, a small tracked label below. #}
   <dl class="inline-flex max-w-full shrink-0 items-stretch self-start lg:self-auto rounded-full border border-white/10 bg-black/40 bg-gradient-to-b from-white/[0.07] to-white/[0.01] px-2 py-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_20px_40px_-20px_rgb(0_0_0/0.9)] backdrop-blur-xl">
-    {% for label, value, color in [("Reports", cards | length, "text-white"), ("Pending", counts.pending_review, "text-amber-300 [text-shadow:0_0_14px_rgb(251_191_36/0.45)]"), ("Changes", counts.changes_requested, "text-violet-300 [text-shadow:0_0_14px_rgb(167_139_250/0.45)]"), ("Approved", counts.approved, "text-emerald-300 [text-shadow:0_0_14px_rgb(52_211_153/0.45)]")] %}
+    {% for label, value, color in [("Preparing", pending | length, "text-sky-200"), ("Reports", cards | length, "text-white"), ("Pending", counts.pending_review, "text-amber-300 [text-shadow:0_0_14px_rgb(251_191_36/0.45)]"), ("Changes", counts.changes_requested, "text-violet-300 [text-shadow:0_0_14px_rgb(167_139_250/0.45)]"), ("Approved", counts.approved, "text-emerald-300 [text-shadow:0_0_14px_rgb(52_211_153/0.45)]")] %}
     <div class="flex flex-col-reverse items-center px-2.5 sm:px-6 {{ 'border-r border-white/10' if not loop.last else '' }}">
       <dt class="mt-1 text-[10px] font-medium uppercase tracking-[0.12em] text-slate-400 sm:tracking-[0.18em]">{{ label }}</dt>
       {# Inter lining figures: Cormorant's old-style "1" reads as an "I". #}
@@ -27,10 +27,26 @@
   </dl>
 </div>
 </header>
-{% if not cards %}
+{% if pending %}
+<section class="mb-9" aria-label="Incidents in progress">
+  <h2 class="mb-4 font-serif text-2xl font-semibold text-slate-100">Incidents in progress</h2>
+  <div class="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+    {% for item in pending %}
+    {% set incident = item.doc %}
+    <a data-testid="pending-incident-card" href="/ui/incidents/{{ incident.id }}" class="block rounded-2xl border border-sky-300/20 bg-slate-950/55 p-6 shadow-[0_20px_40px_-30px_rgb(0_0_0/0.9)] backdrop-blur-xl transition hover:border-sky-300/50 hover:bg-slate-900/70">
+      <div class="flex items-center justify-between gap-3"><span class="rounded-full border border-sky-400/35 bg-sky-400/10 px-3 py-1 text-xs font-medium text-sky-100">Preparing final report</span><span class="font-mono text-[11px] text-slate-500">{{ incident.id }}</span></div>
+      <h3 class="mt-5 font-serif text-[1.7rem] font-medium leading-tight text-slate-50">{{ incident.summary }}</h3>
+      <p class="mt-3 text-sm text-slate-300">Current step: {{ item.progress.label }}</p>
+      <p class="mt-3 text-xs text-slate-500">{{ "Incident active" if incident.status == "open" else "Incident resolved · final analysis in progress" }}</p>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+{% if not cards and not pending %}
 <div class="rounded-2xl border border-dashed border-white/15 bg-slate-900/40 px-8 py-16 text-center backdrop-blur-xl">
   <p class="font-serif text-2xl font-semibold text-slate-100">No reports yet</p>
-  <p class="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-400">Reports appear here when F1–F4 finish a run, or seed demo data with <code class="rounded bg-white/10 px-1.5 py-0.5 font-mono text-xs text-slate-200">python -m observa_review_service.seed</code>.</p>
+  <p class="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-400">Incidents appear here when F1 detects them. Final reports appear after resolution and analysis.</p>
 </div>
 {% endif %}
 <div class="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
