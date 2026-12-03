@@ -32,6 +32,34 @@ Rules:
 6. The downstream validator and ranker determine which options are supported and their order; do not assign scores or validation results."""
 
 
+def _brief(value: str | None, limit: int = 180) -> str | None:
+    if value is None:
+        return None
+    return value[:limit]
+
+
+def _memory_payload(memory: MemorySearchResult) -> dict:
+    """Keep F5 as bounded context, without sending entire approved reports."""
+    return {
+        "status": memory.status,
+        "items": [
+            {
+                "knowledge_id": item.knowledge_id,
+                "source_incident_id": item.source_incident_id,
+                "reviewed_assessment": _brief(item.reviewed_assessment),
+                "verified_root_cause": _brief(item.verified_root_cause),
+                "affected_services": item.affected_services[:3],
+                "accepted_recommendations": [
+                    _brief(option.get("action") or option.get("description") or str(option))
+                    if isinstance(option, dict) else _brief(option)
+                    for option in item.accepted_recommendations[:2]
+                ],
+            }
+            for item in (memory.items[:1] if memory.status == "ok" else [])
+        ],
+    }
+
+
 @wrap_model_call
 def require_one_tool(request, handler):
     return handler(request.override(tool_choice="required", model_settings={
@@ -56,13 +84,13 @@ def build_graph(*, model=None):
             "status": context.status,
             "leading_candidate_id": context.leading_candidate_id,
             "root_cause_candidates": [item.model_dump(mode="json") for item in context.root_cause_candidates],
-            "observations": [item.model_dump(mode="json") for item in context.observations],
-            "missing_evidence": [item.model_dump(mode="json") for item in context.missing_evidence],
-            "unresolved_evidence_ids": context.unresolved_evidence_ids,
+            "observations": [item.model_dump(mode="json") for item in context.observations[:12]],
+            "missing_evidence": [item.model_dump(mode="json") for item in context.missing_evidence[:8]],
+            "unresolved_evidence_ids": context.unresolved_evidence_ids[:15],
             "affected_services": context.affected_services,
-            "dependencies": context.dependencies,
+            "dependencies": context.dependencies[:12],
             "opening_alert": context.opening_alert,
-            "memory": memory.model_dump(mode="json"),
+            "memory": _memory_payload(memory),
         }
         return {"messages": [HumanMessage(content=json.dumps(
             payload, ensure_ascii=False, separators=(",", ":")))]}

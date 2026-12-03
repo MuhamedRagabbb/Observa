@@ -70,7 +70,7 @@ def main() -> None:
             memory_lookup = None
             if args.memory:
                 mem_payload = MemorySearchResult.model_validate_json(args.memory.read_bytes())
-                memory_lookup = lambda _iid, _svcs: mem_payload
+                memory_lookup = lambda _iid, _svcs, _query: mem_payload
             result, state = recommend_with_state(
                 data,
                 f3_state=f3_state,

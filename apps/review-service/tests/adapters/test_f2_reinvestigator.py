@@ -24,6 +24,25 @@ from review_helpers import CLOCK, write_reviewers
 from run_fixtures import OPEN_ID, dump, f2_result, f3_public, f4_result, make_run
 
 
+def test_f5_recommendation_lookup_forwards_current_symptoms(monkeypatch):
+    from observa.f5_memory import service as memory_service
+
+    seen = {}
+
+    class FakeMemory:
+        def search_approved_incidents(self, **kwargs):
+            seen.update(kwargs)
+            return {"status": "ok", "items": [], "error": None}
+
+    monkeypatch.setattr(memory_service, "IncidentMemory", lambda *args, **kwargs: FakeMemory())
+    lookup = adapter.f5_recommendation_lookup("memory.sqlite3")
+    result = lookup("INC-current", ["payments-service"], "payment_failed payment_unavailable")
+    assert result["status"] == "ok"
+    assert seen["query"] == "payment_failed payment_unavailable"
+    assert seen["min_matched_terms"] == 2
+    assert seen["exclude_incident_id"] == "INC-current"
+
+
 def clock():
     return CLOCK
 

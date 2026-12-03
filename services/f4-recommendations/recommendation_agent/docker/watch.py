@@ -94,7 +94,7 @@ def process(source: Path) -> bool:
     except Exception as exc:
         print(f"[{payload['incident_id']}] F5 unavailable for F4: {exc}", flush=True)
         error = exc
-        lookup = lambda _iid, _services: (_ for _ in ()).throw(error)
+        lookup = lambda _iid, _services, _query: (_ for _ in ()).throw(error)
     result, internal = recommend_with_state(payload, f3_state=state, resolver=resolver,
                                             memory_lookup=lookup, use_llm=USE_LLM)
     publish(target / f"output{suffix}.json", result.model_dump_json(indent=2) + "\n")
@@ -122,7 +122,8 @@ def scan() -> int:
             attempts += 1
             delay = min(30 * (2 ** min(attempts - 1, 3)), 240)
             _retry[source] = (attempts, time.monotonic() + delay)
-            print(f"F4 waiting on {source}: {type(exc).__name__}; retry in {delay}s", flush=True)
+            detail = " ".join(str(exc).split())[:400]
+            print(f"F4 waiting on {source}: {type(exc).__name__}: {detail}; retry in {delay}s", flush=True)
     return count
 
 
