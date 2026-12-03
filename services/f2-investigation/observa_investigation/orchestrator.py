@@ -354,7 +354,7 @@ class Orchestrator:
                         status="failed",
                     )
                 )
-            elif status in ("partial", "inconclusive") and not entries:
+            elif (status == "inconclusive" or (status == "partial" and not findings)) and not entries:
                 entries.append(
                     MissingEvidence(
                         required=f"complete {s} evidence",

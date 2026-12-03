@@ -172,11 +172,18 @@ def _evidence_register(findings: Findings, root_cause: RootCause, recs: Recommen
 
 def _missing(inputs: ReportInputs) -> list[MissingItem]:
     items, seen = [], set()
+    findings = {signal: bool(getattr(inputs.investigation, f"{signal}_output").findings)
+                for signal in SIGNALS} if inputs.investigation else {}
     sources = [("F2", inputs.investigation.missing_evidence if inputs.investigation else []),
                ("F3", inputs.correlation.missing_evidence if inputs.correlation else [])]
     for source, gaps in sources:
         for gap in gaps:
-            key = (source, gap.required, gap.requested_from, gap.reason)
+            # Older F2 runs described a model-only fallback as missing telemetry. F3 copied that
+            # synthetic gap, so reports displayed it twice even though observations were present.
+            if (findings.get(gap.requested_from) and
+                    "agent returned partial without saying what is missing" in gap.reason):
+                continue
+            key = (gap.required, gap.requested_from, gap.reason, gap.status)
             if key not in seen:
                 seen.add(key)
                 items.append(MissingItem(source=source, required=gap.required, reason=gap.reason,
@@ -189,7 +196,16 @@ def _limitations(inputs: ReportInputs) -> list[str]:
     if inputs.investigation is None:
         notes.append("Signal findings were not provided by F2.")
     elif inputs.investigation.status != "completed":
-        notes.append(f"F2 investigation status is {inputs.investigation.status}; some signal results are incomplete.")
+        outputs = [getattr(inputs.investigation, f"{signal}_output") for signal in SIGNALS]
+        model_fallback = (inputs.investigation.status == "partial" and
+                          all("agent returned partial without saying what is missing" in gap.reason
+                              for gap in inputs.investigation.missing_evidence) and
+                          any("model interpretation not available" in (finding.uncertainty or "")
+                              for output in outputs for finding in output.findings))
+        if model_fallback:
+            notes.append("F2 model interpretation was unavailable; deterministic signal observations remain available.")
+        else:
+            notes.append(f"F2 investigation status is {inputs.investigation.status}; some signal results are incomplete.")
     if inputs.correlation is None:
         notes.append("Root-cause correlation was not provided by F3.")
     elif inputs.correlation.status == "failed":

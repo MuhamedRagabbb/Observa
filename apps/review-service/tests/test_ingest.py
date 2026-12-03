@@ -59,6 +59,19 @@ def test_ingest_posts_once_per_change(tmp_path):
         assert service.posts[1][2]["recommendations"]["recommendation_options"][0]["action"] == "Restart the pool"
 
 
+def test_ingest_reposts_when_assembly_changes_but_inputs_do_not(tmp_path, monkeypatch):
+    reports, runs, base = make_run(tmp_path, f2=f2_result(), f3=f3_public(), f4=f4_result())
+    bundles, service = RunBundles(reports, runs), FakeService()
+    with service.client() as client:
+        assert ingest.ingest_once(bundles, client, TOKEN) == 1
+        assert ingest.ingest_once(bundles, client, TOKEN) == 0
+        monkeypatch.setattr(ingest, "report_digest", lambda _content: "new-assembly")
+        assert ingest.ingest_once(bundles, client, TOKEN) == 1
+        assert ingest.ingest_once(bundles, client, TOKEN) == 0
+    assert len(service.posts) == 2
+    assert service.posts[0][2] == service.posts[1][2]
+
+
 def test_a_later_f1_resolution_does_not_rewrite_an_earlier_run(tmp_path):
     """PR #35 review, issue 2: an investigation finished while the incident was open must keep reporting
     the open snapshot it was pinned to. F1 recording the recovery later must neither change that report

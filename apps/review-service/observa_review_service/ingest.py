@@ -17,6 +17,8 @@ import httpx
 
 from .adapters.run_bundles import RunBundles
 from .settings import Settings
+from observa_reports.assemble import assemble
+from observa_reports.content import digest as report_digest
 
 log = logging.getLogger("observa.ingest")
 # Configuration or load problems, not a verdict on the content: never recorded, always retried.
@@ -58,7 +60,9 @@ def ingest_once(bundles: RunBundles, client: httpx.Client, token: str) -> int:
             if services and all(service.startswith("observability:") for service in services):
                 continue  # Monitoring health belongs in F1, not the application review queue.
             body = json.dumps(inputs.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
-            digest = hashlib.sha256(body.encode()).hexdigest()
+            # The same upstream inputs can assemble into corrected content after an F7 fix.
+            # Include the rendered content digest so such a fix is published as a new version.
+            digest = hashlib.sha256(body.encode() + report_digest(assemble(inputs)).encode()).hexdigest()
             if digest == _recorded_digest(folder):
                 continue
             response = client.post("/internal/v1/reports", content=body,

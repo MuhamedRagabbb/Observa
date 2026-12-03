@@ -84,6 +84,13 @@ class OrchestratorTests(unittest.TestCase):
         self.assertEqual((r.status, logs.calls), ("partial", 1))  # inconclusive is a valid answer, not retried
         self.assertEqual([m.requested_from for m in r.missing_evidence], ["logs"])
 
+    def test_partial_interpretation_with_observations_is_not_missing_telemetry(self):
+        logs = ScriptedAgent("logs", AgentResult(status="partial", findings=[finding("logs")]))
+        r = make(logs=logs)[0].investigate(INCIDENT)
+        self.assertEqual(r.logs_output.status, "partial")
+        self.assertEqual(r.status, "partial")
+        self.assertEqual(r.missing_evidence, [])
+
     def test_agent_cannot_return_another_signals_findings(self):
         bad = ScriptedAgent("logs", AgentResult(status="completed", findings=[finding("logs", signal_type="metrics")]))
         r = make(logs=bad, max_retries=0)[0].investigate(INCIDENT)

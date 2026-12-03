@@ -85,6 +85,32 @@ def test_missing_investigation_marks_every_signal_unavailable():
     assert "Signal findings were not provided by F2." in c.limitations
 
 
+def test_model_fallback_is_not_reported_as_missing_telemetry_or_duplicated():
+    data = load("bundles", "payments_v1")
+    data["investigation"]["logs_output"]["status"] = "partial"
+    data["investigation"]["status"] = "partial"
+    synthetic = {"required": "complete logs evidence", "requested_from": "logs", "status": "unavailable",
+                 "reason": "logs agent returned partial without saying what is missing"}
+    real = {"required": "payment logs", "requested_from": "logs", "status": "unavailable",
+            "reason": "no payment logs in the retained sample"}
+    data["investigation"]["missing_evidence"] = [synthetic, real]
+    data["correlation"]["missing_evidence"] = [synthetic, real]
+    content = assemble(ReportInputs.model_validate(data))
+    assert [(item.source, item.required) for item in content.missing_evidence] == [("F2", "payment logs")]
+    assert content.findings.logs.status == "partial"
+
+
+def test_partial_model_fallback_has_a_specific_limitation():
+    data = load("bundles", "payments_v1")
+    data["investigation"]["status"] = "partial"
+    data["investigation"]["logs_output"]["status"] = "partial"
+    data["investigation"]["logs_output"]["findings"][0]["uncertainty"] = (
+        "model interpretation not available (llm_unavailable); deterministic observations only")
+    content = assemble(ReportInputs.model_validate(data))
+    assert content.limitations == [
+        "F2 model interpretation was unavailable; deterministic signal observations remain available."]
+
+
 def test_contradicting_links_are_kept_and_labelled():
     data = {**load("bundles", "missing_f4"), "correlation": load("f3", "correlation_contradiction")}
     c = assemble(ReportInputs.model_validate(data))
