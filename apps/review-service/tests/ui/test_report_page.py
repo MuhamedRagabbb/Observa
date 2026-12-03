@@ -111,14 +111,33 @@ def test_incident_is_visible_before_final_report_with_english_progress(engine, t
         assert "Preparing final report" in index and "F1 · Incident monitoring" in index
         page = http.get(f"/ui/incidents/{OPEN_ID}").text
         assert 'data-testid="incident-progress"' in page
+        assert 'data-testid="live-activity"' in page
+        assert "F1 is monitoring recovery" in page
         assert 'data-step="0" data-state="active"' in page
         assert "Incident detected" in page
+        run = runs / OPEN_ID
+        dump(run / "f3" / ".state" / "activity.initial.json", [
+            {"stage": "f2", "status": "running", "at": "2026-11-04T09:02:00Z", "error": "secret-value"},
+            {"stage": "f2", "status": "completed", "at": "2026-11-04T09:03:00Z"},
+            {"stage": "f3", "status": "running", "at": "2026-11-04T09:04:00Z"},
+            {"stage": "f3", "status": "retrying", "reason": "rate_limit",
+             "error": "secret-value", "at": "2026-11-04T09:05:00Z"}])
+        page = http.get(f"/ui/incidents/{OPEN_ID}").text
+        assert "F3 started correlating evidence (initial analysis)" in page
+        assert "Provider rate limit; retry scheduled" in page
+        assert "Technical details by service" in page and "secret-value" not in page
+        index = http.get("/ui").text
+        assert "Latest activity: F3 is waiting to retry (initial analysis)" in index
         closed = {**resolved(doc), "snapshot_id": "final-ui"}
         dump(reports / OPEN_ID / "incident.json", closed)
         page = http.get(f"/ui/incidents/{OPEN_ID}").text
         assert 'data-step="1" data-state="active"' in page
         assert "Incident resolved" in page
-        run = runs / OPEN_ID
+        dump(run / "f3" / ".state" / "activity.final.json", [
+            {"stage": "f2", "status": "completed", "at": "2026-11-04T11:01:00Z"},
+            {"stage": "f3", "status": "running", "at": "2026-11-04T11:02:00Z"}])
+        page = http.get(f"/ui/incidents/{OPEN_ID}").text
+        assert "F3 started correlating evidence (final analysis)" in page
         dump(run / "f3" / ".state" / "correlation.json", {
             "report": {"history": {"phase": "final", "snapshot_id": "final-ui"}}})
         page = http.get(f"/ui/incidents/{OPEN_ID}").text
@@ -136,6 +155,8 @@ def test_published_report_shows_human_review_as_current_step(client, publish):
     html = page(client, publish("payments_v1"))
     assert 'data-step="5" data-state="active"' in html
     assert "Current: Human review" in html
+    assert 'data-testid="live-activity"' in html
+    assert "Final report is ready for human review" in html
 
 
 def test_monitoring_only_report_is_hidden_from_review_ui(client, publish):

@@ -10,7 +10,8 @@
     {% if incident.affected_services %}<p class="mt-2 font-mono text-xs text-slate-400">Affected services: {{ incident.affected_services | join(", ") }}</p>{% endif %}
   </div>
   <div class="mt-6">{% include "_progress.html.j2" %}</div>
-  <p class="text-center text-xs text-slate-500">This page refreshes every 15 seconds while the final report is being prepared.</p>
+  {% include "_activity.html.j2" %}
+  <p class="text-center text-xs text-slate-500">This page refreshes every 10 seconds while the final report is being prepared.</p>
 </div>
-<script>setTimeout(() => window.location.reload(), 15000);</script>
+<script>setTimeout(() => window.location.reload(), 10000);</script>
 {% endblock %}

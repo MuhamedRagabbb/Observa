@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -31,6 +32,31 @@ def publish(path: Path, text: str) -> None:
     Path(stream.name).replace(path)
 
 
+def record_activity(target: Path, phase: str, status: str, *, reason: str | None = None) -> None:
+    """Publish only safe, fixed status codes; never expose LLM output or exception text."""
+    if phase not in ("initial", "final") or status not in ("running", "completed", "retrying"):
+        raise ValueError("Invalid F4 activity state")
+    if reason is not None and reason not in ("rate_limit", "request_too_large", "authentication", "temporary_error"):
+        raise ValueError("Invalid F4 activity reason")
+    path = target / f"activity.{phase}.json"
+    try:
+        entries = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(entries, list):
+            entries = []
+    except (OSError, ValueError):
+        entries = []
+    if entries and entries[-1].get("status") == status:
+        return
+    entry = {"stage": "f4", "status": status, "at": datetime.now(timezone.utc).isoformat()}
+    if status == "retrying" and reason is not None:
+        entry["reason"] = reason
+    entries = (entries + [entry])[-30:]
+    try:
+        publish(path, json.dumps(entries))
+    except OSError:
+        pass  # Activity must not stop recommendations.
+
+
 def process(source: Path) -> bool:
     data = source.read_bytes()
     payload = json.loads(data)
@@ -45,6 +71,7 @@ def process(source: Path) -> bool:
     revision = hashlib.sha256(data + (state_data or b"")).hexdigest()
     suffix = ".initial" if source.name == "output.initial.json" else ""
     target = source.parent.parent / "f4"
+    phase = "initial" if opening else "final"
     stamp = target / f"input{suffix}.json"
     previous = json.loads(stamp.read_text(encoding="utf-8")) if stamp.is_file() else {}
     if previous.get("sha256") == revision and previous.get("validation_revision") == VALIDATION_REVISION:
@@ -68,6 +95,7 @@ def process(source: Path) -> bool:
                                         fallback_services=services, service_by_evidence_id=mapping)
     saved = target / f"state{suffix}.json"
     if previous.get("sha256") == revision and saved.is_file():
+        record_activity(target, phase, "running")
         prior_state = RecommendationState.model_validate_json(saved.read_bytes())
         context = build_correlation_context(payload, f3_state=state)
         validations = validate_recommendation_evidence(prior_state.recommendation_options, context, resolver=resolver)
@@ -87,7 +115,9 @@ def process(source: Path) -> bool:
         publish(stamp, json.dumps({"sha256": revision, "f3_output": source.name,
                                    "validation_revision": VALIDATION_REVISION}) + "\n")
         print(f"[{payload['incident_id']}] F4 validation refreshed; status={status}", flush=True)
+        record_activity(target, phase, "completed")
         return True
+    record_activity(target, phase, "running")
     try:
         memory = IncidentMemory(str(MEMORY), read_only=True)
         lookup = f5_memory_lookup(memory)
@@ -103,6 +133,7 @@ def process(source: Path) -> bool:
     publish(stamp, json.dumps({"sha256": revision, "f3_output": source.name,
                                "validation_revision": VALIDATION_REVISION}) + "\n")
     print(f"[{payload['incident_id']}] F4 status={result.status}; output={target / ('output'+suffix+'.json')}", flush=True)
+    record_activity(target, phase, "completed")
     return True
 
 
@@ -119,6 +150,13 @@ def scan() -> int:
             count += process(source)
             _retry.pop(source, None)
         except Exception as exc:
+            phase = "initial" if source.name == "output.initial.json" else "final"
+            message = str(exc).lower()
+            reason = ("rate_limit" if "429" in message or "rate limit" in message else
+                      "request_too_large" if "413" in message or "too large" in message else
+                      "authentication" if "401" in message or "unauthorized" in message else
+                      "temporary_error")
+            record_activity(source.parent.parent / "f4", phase, "retrying", reason=reason)
             attempts += 1
             delay = min(30 * (2 ** min(attempts - 1, 3)), 240)
             _retry[source] = (attempts, time.monotonic() + delay)

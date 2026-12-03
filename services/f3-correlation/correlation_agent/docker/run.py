@@ -20,6 +20,7 @@ from observa_investigation.agents.traces import TracesSignalAgent
 from observa_investigation.orchestrator import Orchestrator
 from observa_investigation.contracts import FollowUpRequest, InvestigationResult
 from .memory import WorkerMemoryLookup
+from .activity import active_stage, reason_for, record as record_activity
 from .watch import unanswered_legacy_request, watch
 
 
@@ -137,8 +138,11 @@ def correlate_with_follow_up(reports, cache, history, inputs, investigations, sa
                 request = FollowUpRequest.model_validate(follow.model_dump())
                 request.source_run_id = prior.run_id
                 print(f"F2: follow-up {cycle + 1} for {doc['id']} at {doc['snapshot_id']} ({', '.join(request.target_agents)})")
+                record_activity(state_dir.parent.parent, history.phase, "f2", "running")
                 updated = orchestrator.follow_up(request, doc, prior_result=prior, reinvestigation_count=cycle)
                 publish(saved, updated.model_dump_json())
+                record_activity(state_dir.parent.parent, history.phase, "f2", "completed")
+                record_activity(state_dir.parent.parent, history.phase, "f3", "running")
             investigations[i] = updated
 
 
@@ -158,6 +162,7 @@ def process_incident(reports: Path, incident: str, folder: Path, snapshot: str):
     f2_dir.mkdir(parents=True, exist_ok=True)
     state_dir.mkdir(parents=True, exist_ok=True)
     cache.mkdir(parents=True, exist_ok=True)
+    record_activity(folder, history.phase, "f2", "running")
 
     legacy_state = folder / f"correlation{phase_suffix}.json"
     correlation_path = state_dir / f"correlation{phase_suffix}.json"
@@ -175,6 +180,7 @@ def process_incident(reports: Path, incident: str, folder: Path, snapshot: str):
         elif cached.incident_id == incident and cached.report.history == history:
             result = cached
 
+    cached_result = result is not None
     if result is None:
         old_cache = folder / ".f2-cache"
         if old_cache.exists():
@@ -195,12 +201,17 @@ def process_incident(reports: Path, incident: str, folder: Path, snapshot: str):
                     and saved_request.report.history.first_snapshot == history.first_snapshot):
                 publish(first_cache, prior.model_dump_json())
         investigations = [investigate(reports, doc, cache) for doc in inputs]
+        record_activity(folder, history.phase, "f2", "completed")
+        record_activity(folder, history.phase, "f3", "running")
         result = correlate_with_follow_up(reports, cache, history, inputs, investigations,
                                          saved_request, state_dir)
         for label, data in zip(("", ".impact"), investigations):
             publish(f2_dir / f"investigation{phase_suffix}{label}.json", data.model_dump_json(indent=2))
         publish(correlation_path, result.model_dump_json(indent=2))
 
+    if cached_result:
+        record_activity(folder, history.phase, "f2", "completed")
+        record_activity(folder, history.phase, "f3", "running")
     public_result = to_contract_result(result)
     markdown = render_markdown(result.report)
     output_suffix = ".initial" if history.phase == "initial" else ""
@@ -208,6 +219,7 @@ def process_incident(reports: Path, incident: str, folder: Path, snapshot: str):
     markdown_path = f3_dir / f"output{output_suffix}.md"
     publish(json_path, public_result.model_dump_json(indent=2))
     publish(markdown_path, markdown)
+    record_activity(folder, history.phase, "f3", "completed")
 
     if history.phase == "initial":
         latest_json = f3_dir / "output.json"
@@ -231,6 +243,7 @@ def process_incident(reports: Path, incident: str, folder: Path, snapshot: str):
 
 
 def publish_terminal_failure(reports, incident, folder, snapshot, phase, message, retryable, error_type):
+    record_activity(folder, phase, active_stage(folder, phase), "failed", reason=reason_for(message))
     history, _ = load_history(reports, incident, snapshot)
     f3_dir = folder / "f3"
     f3_dir.mkdir(parents=True, exist_ok=True)
@@ -249,6 +262,13 @@ def publish_terminal_failure(reports, incident, folder, snapshot, phase, message
 
 
 process_incident.on_failure = publish_terminal_failure
+
+
+def record_retry(folder, phase, error):
+    record_activity(folder, phase, active_stage(folder, phase), "retrying", reason=reason_for(error))
+
+
+process_incident.on_retry = record_retry
 
 
 def run(reports: Path, output: Path, requested: str | None):

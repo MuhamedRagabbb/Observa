@@ -20,6 +20,7 @@ from observa_reports.service import ReportService
 
 from ..views import monitoring_only, report_version
 from . import session
+from .activity import activity_for
 from .progress import incident_doc, pending_incidents, progress_for
 
 router = APIRouter(include_in_schema=False)
@@ -108,6 +109,8 @@ def index(request: Request, conn: Connection = Depends(connection), viewer=Depen
                       "content": stored.content})
     settings = request.app.state.settings
     pending = pending_incidents(Path(settings.F1_REPORTS_DIR), Path(settings.F3_RUNS_DIR), reported_ids)
+    for item in pending:
+        item["activity"] = activity_for(item["doc"], Path(settings.F3_RUNS_DIR))
     return templates.TemplateResponse(request, "index.html.j2", {
         "cards": cards, "pending": pending, **_page_context(request, viewer)})
 
@@ -124,6 +127,7 @@ def incident_progress(incident_id: str, request: Request, conn: Connection = Dep
             return RedirectResponse(f"/ui/reports/{record.report_id}", status_code=303)
     return templates.TemplateResponse(request, "incident_progress.html.j2", {
         "incident": doc, "progress": progress_for(doc, Path(settings.F3_RUNS_DIR)),
+        "activity": activity_for(doc, Path(settings.F3_RUNS_DIR)),
         **_page_context(request, viewer)})
 
 
@@ -169,10 +173,15 @@ def _report_page(request: Request, conn: Connection, report_id: str, version: in
     else:
         cycle, decisions = None, []
         open_for_decision = can_request = this.review_status == "pending_review"
+    settings = request.app.state.settings
+    incident_id = stored.content.overview.incident_id
+    source_doc = incident_doc(Path(settings.F1_REPORTS_DIR), incident_id) or {"id": incident_id, "status": "resolved"}
     return templates.TemplateResponse(request, "report.html.j2", {
         "content": stored.content, "record": stored.record, "this": this, "history": history,
         "progress": progress_for({"id": stored.content.overview.incident_id},
                                  Path(request.app.state.settings.F3_RUNS_DIR), published=True),
+        "activity": activity_for(source_doc, Path(settings.F3_RUNS_DIR),
+                                 published=True, published_at=stored.record.created_at),
         "is_current": this.version == current, "current_version": current,
         "can_review": this.version == current and open_for_decision,
         "can_request_changes": this.version == current and can_request,

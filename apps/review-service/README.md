@@ -2,6 +2,8 @@
 
 This service waits for F1 to resolve an incident and for the final F2, F3, and F4 outputs before publishing one report (F7) for an SRE reviewer (F6). Before publication, `/ui` lists the incident as preparing and `/ui/incidents/<incident-id>` shows its current F1–F4 step. The reviewer either approves that exact version or requests changes in writing. An approved version is handed to incident memory (F5). A change request is interpreted into structured revision requests, sent to F2 for a targeted re-investigation, and the revised report comes back as the next version for another review. Nothing is approved automatically. Subsequent automatic upstream changes do not create versions; only the review revision flow does. Reports and versions published before this change remain in the database.
 
+The pending incident and report pages show an incident-scoped Live activity feed. F2/F3 opening analysis can be visible while F1 is still monitoring recovery. Workers write bounded, fixed status codes under the run folder; the UI never serves raw Docker logs, provider responses, or exception text. The pending page refreshes every 10 seconds and warns when no event or F1 update has been recorded for five minutes.
+
 The root integrated Compose stack uses real F2-F5 services. The standalone review Compose file is a smaller UI demo: it can seed reports from fixtures, write approved decisions to a local file sink, and use a fixture-based re-investigator.
 
 ## Packages

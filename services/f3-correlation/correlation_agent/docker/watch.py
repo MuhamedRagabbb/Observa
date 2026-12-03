@@ -129,6 +129,8 @@ def process_next(db, reports: Path, output: Path, process, on_failure=None) -> b
                            (next_attempt, time.time() + delay, message, key))
                 print(f"[{iid}] {phase} report is still pending after attempt {next_attempt}/{MAX_ATTEMPTS}. "
                       f"Last error: {message}. Next retry in {delay}s.")
+        if not failed and getattr(process, "on_retry", None) is not None:
+            process.on_retry(output / iid, phase, exc)
         if failed and on_failure is not None:
             try:
                 on_failure(reports, iid, output / iid, snapshot, phase, message, retryable, type(exc).__name__)

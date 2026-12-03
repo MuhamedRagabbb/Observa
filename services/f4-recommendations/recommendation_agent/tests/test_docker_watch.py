@@ -24,6 +24,8 @@ class WatchTests(TestCase):
                   patch.object(watch, "USE_LLM", False)):
                 self.assertTrue(watch.process(f3 / "output.initial.json"))
                 stamp = root / "runs" / "INC-a" / "f4" / "input.initial.json"
+                activity = json.loads((stamp.parent / "activity.initial.json").read_text())
+                self.assertEqual([row["status"] for row in activity], ["running", "completed"])
                 prior = json.loads(stamp.read_text())
                 prior.pop("validation_revision")
                 stamp.write_text(json.dumps(prior))
