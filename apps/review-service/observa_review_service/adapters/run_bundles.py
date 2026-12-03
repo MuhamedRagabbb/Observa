@@ -122,6 +122,38 @@ def origin(folder: Path, run_id: str) -> Path | None:
     return mains.get(run_id)
 
 
+def with_impact_findings(main: InvestigationResult, impact: InvestigationResult | None) -> InvestigationResult:
+    """Include evidence F2 found at peak impact when the opening sample had none for a signal.
+
+    F3 uses both investigations, while F7 accepts one. Keep the opening run identity so review
+    follow-ups can locate it, and retain every finding's original snapshot evidence link.
+    """
+    if impact is None or impact.incident_id != main.incident_id:
+        return main
+    combined = main.model_copy(deep=True)
+    used_peak = False
+    for signal in ("logs", "metrics", "traces"):
+        opening = getattr(combined, f"{signal}_output")
+        peak = getattr(impact, f"{signal}_output")
+        if opening.findings or not peak.findings:
+            continue
+        used_peak = True
+        setattr(combined, f"{signal}_output", peak.model_copy(deep=True))
+        combined.missing_evidence = [gap for gap in combined.missing_evidence if gap.requested_from != signal]
+        combined.missing_evidence.extend(
+            gap.model_copy(deep=True) for gap in impact.missing_evidence if gap.requested_from == signal)
+    if not used_peak:
+        return main
+    outputs = [getattr(combined, f"{signal}_output") for signal in ("logs", "metrics", "traces")]
+    if all(output.status == "completed" for output in outputs) and not combined.missing_evidence:
+        combined.status = "completed"
+    elif any(output.findings for output in outputs):
+        combined.status = "partial"
+    else:
+        combined.status = "inconclusive"
+    return combined
+
+
 class RunBundles:
     def __init__(self, reports_dir: Path, runs_dir: Path):
         self.reports_dir, self.runs_dir = Path(reports_dir), Path(runs_dir)
@@ -180,7 +212,9 @@ class RunBundles:
         if recommendation is not None and (correlation is None or
                                            recommendation.get("correlation_run_id") != correlation.get("run_id")):
             recommendation = None  # F4 has not caught up with the newest F3 run
-        return self.inputs_from(doc, investigation, correlation, recommendation)
+        impact_path = f2.with_name("investigation.impact.json") if f2.name == "investigation.json" else None
+        impact = InvestigationResult.model_validate(_read(impact_path)) if impact_path and impact_path.is_file() else None
+        return self.inputs_from(doc, investigation, correlation, recommendation, impact=impact)
 
     @staticmethod
     def _investigations(folder: Path) -> list[Path]:
@@ -205,7 +239,9 @@ class RunBundles:
         raise LookupError(f"no F2 run {investigation_run_id!r} for incident {incident_id!r}")
 
     def inputs_from(self, incident_doc: dict, investigation: InvestigationResult | None,
-                    correlation_public: dict | None, recommendation: dict | None) -> ReportInputs:
+                    correlation_public: dict | None, recommendation: dict | None,
+                    *, impact: InvestigationResult | None = None) -> ReportInputs:
         incident, alerts = incident_from_f1(incident_doc)
-        return ReportInputs(incident=incident, alerts=alerts, investigation=investigation,
+        report_investigation = with_impact_findings(investigation, impact) if investigation else None
+        return ReportInputs(incident=incident, alerts=alerts, investigation=report_investigation,
                             correlation=correlation_public, recommendations=recommendation)

@@ -140,11 +140,13 @@ class AgentsPipeline:
         checkpoints = Path(checkpoints)
         evidence_dir = ctx.folder / "f2" / "follow-up-evidence"
         updated = self._f2(follow_up, ctx, checkpoints / "f2.json", evidence_dir)
-        public, state = self._f3(updated, ctx, checkpoints)
+        others = _other_investigations(ctx)
+        public, state = self._f3(updated, ctx, checkpoints, others)
         recommendation = self._f4(public, state, ctx, checkpoints / "f4.json", evidence_dir)
         bundles = RunBundles(self.reports_dir, ctx.folder.parent)
         try:
-            return bundles.inputs_from(ctx.incident_doc, updated, public, recommendation)
+            return bundles.inputs_from(ctx.incident_doc, updated, public, recommendation,
+                                       impact=others[0] if others else None)
         except ValueError as exc:
             # Deliberate second refusal path: inputs_from is pure over data already read (no I/O), so
             # its pydantic ValidationError (or F1 mapping ValueError) repeats on every retry.
@@ -168,14 +170,15 @@ class AgentsPipeline:
         # Re-read: with two workers racing, the checkpoint on disk (last writer) is the single source.
         return InvestigationResult.model_validate(_read(path))
 
-    def _f3(self, updated: InvestigationResult, ctx: RunContext, checkpoints: Path) -> tuple[dict, dict]:
+    def _f3(self, updated: InvestigationResult, ctx: RunContext, checkpoints: Path,
+            others: list[InvestigationResult]) -> tuple[dict, dict]:
         """f3.json = {"f2_run_id", "correlation"}: reused only when built from the checkpointed F2 run."""
         public_path, state_path = checkpoints / "f3.json", checkpoints / "f3.state.json"
         if public_path.is_file() and state_path.is_file():
             saved = _read(public_path)
             if saved.get("f2_run_id") == updated.run_id:
                 return saved["correlation"], _read(state_path)
-        public, state = self._correlate(self.reports_dir, updated, ctx, _other_investigations(ctx))
+        public, state = self._correlate(self.reports_dir, updated, ctx, others)
         _publish(state_path, json.dumps(state, indent=2))
         _publish(public_path, json.dumps({"f2_run_id": updated.run_id, "correlation": public}, indent=2))
         return public, state  # f3.json is written last: its presence means F3 is complete
