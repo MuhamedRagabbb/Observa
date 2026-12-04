@@ -4,11 +4,14 @@ Every template value is autoescaped. Narrative text goes through markdown-it wit
 HTML disabled, so upstream (LLM-written) claims can format text but never inject markup.
 """
 import uuid
+import json
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Iterator
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader
 from markdown_it import MarkdownIt
@@ -115,7 +118,59 @@ def index(request: Request, conn: Connection = Depends(connection), viewer=Depen
         item["activity"] = activity_for(item["doc"], Path(settings.F3_RUNS_DIR))
         item["initial_progress"] = initial_progress_for(item["doc"], Path(settings.F3_RUNS_DIR))
     return templates.TemplateResponse(request, "index.html.j2", {
-        "cards": cards, "pending": pending, **_page_context(request, viewer)})
+        "cards": cards, "pending": pending,
+        "can_reset": bool(viewer and viewer.can_review and settings.RESET_CONTROL_URL),
+        **_page_context(request, viewer)})
+
+
+def _reset_request(request: Request, path: str, method: str = "GET") -> dict:
+    settings = request.app.state.settings
+    if not settings.RESET_CONTROL_URL or not settings.SERVICE_TOKEN:
+        raise HTTPException(503, "Demo reset is not configured")
+    url = settings.RESET_CONTROL_URL.rstrip("/") + path
+    outbound = urllib.request.Request(url, method=method,
+                                      headers={"X-Reset-Service-Token": settings.SERVICE_TOKEN})
+    try:
+        with urllib.request.urlopen(outbound, timeout=5) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as exc:
+        raise HTTPException(exc.code, "Demo reset controller rejected the request") from exc
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise HTTPException(503, "Demo reset controller is unavailable") from exc
+
+
+@router.post("/ui/reset")
+def reset_demo(request: Request, csrf_token: str = Form(""), reviewer_token: str = Form(""),
+               confirmation: str = Form(""), viewer=Depends(session.ui_viewer)):
+    if viewer is None or not viewer.can_review:
+        raise HTTPException(403, "Reviewer access is required")
+    session.verify_csrf(request, csrf_token)
+    if confirmation != "RESET ALL DEMO DATA":
+        raise HTTPException(400, "Type RESET ALL DEMO DATA to confirm")
+    identity = request.app.state.reviewers.authenticate(reviewer_token)
+    if identity is None or identity.reviewer_id != viewer.reviewer_id or not identity.can_review:
+        raise HTTPException(403, "Re-enter your own reviewer token")
+    _reset_request(request, "/reset", "POST")
+    return RedirectResponse("/ui/resetting", status_code=303)
+
+
+@router.get("/ui/resetting", response_class=HTMLResponse)
+def resetting(request: Request, viewer=Depends(session.ui_viewer)):
+    if viewer is None or not viewer.can_review:
+        raise HTTPException(403, "Reviewer access is required")
+    return templates.TemplateResponse(request, "resetting.html.j2", _page_context(request, viewer))
+
+
+@router.get("/ui/reset/status")
+def reset_status(request: Request, viewer=Depends(session.ui_viewer)):
+    if viewer is None or not viewer.can_review:
+        raise HTTPException(403, "Reviewer access is required")
+    try:
+        return JSONResponse(_reset_request(request, "/status"))
+    except HTTPException as exc:
+        if exc.status_code == 503:
+            return JSONResponse({"phase": "reconnecting", "error": None})
+        raise
 
 
 @router.get("/ui/incidents/{incident_id}/initial", response_class=HTMLResponse)

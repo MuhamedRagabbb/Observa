@@ -19,6 +19,7 @@ x-review: &review
     REVIEWERS_FILE: /run/config/reviewers.json
     REVIEW_SERVICE_URL: http://review:8000
     F5_MEMORY_DB: /memory/incident-memory-v3.sqlite3
+    RESET_CONTROL_URL: http://reset-control:8001
   restart: unless-stopped
   init: true
 
@@ -160,6 +161,25 @@ services:
     depends_on:
       review:
         condition: service_healthy
+
+  # Local demo only: fixed reset operation, no published port. The Docker socket is
+  # confined here so the web application itself cannot control containers.
+  reset-control:
+    <<: *review
+    command: ["uvicorn", "observa_review_service.reset_control:app", "--host", "0.0.0.0", "--port", "8001"]
+    user: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - alert-state:/reset/alert-state
+      - review-data:/reset/review-data
+      - postgres-data:/reset/postgres-data
+      - prometheus-data:/reset/prometheus-data
+      - loki-data:/reset/loki-data
+      - ../../services/f1-alerts/reports:/reset/reports
+      - ../../services/f3-correlation/correlation_agent/runs:/reset/runs
+      - ../../data:/reset/memory
+      - ../../apps/dummy-app/ground-truth:/reset/ground-truth
+    security_opt: ["no-new-privileges:true"]
 
 volumes:
   review-data: {}
