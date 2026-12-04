@@ -53,7 +53,7 @@
 
 <nav aria-label="Report sections" class="mb-6 flex flex-wrap gap-2 rounded-xl border border-white/10 bg-slate-950/50 p-3 text-xs backdrop-blur-xl">
   <span class="px-2 py-1.5 font-semibold text-slate-400">Jump to</span>
-  {% for label, target in [('Summary', 'summary'), ('Cause', 'root-cause'), ('Findings', 'findings'), ('Recommendations', 'recommendations'), ('Limitations', 'gaps'), ('Review', 'review')] %}
+  {% for label, target in [('Summary', 'summary'), ('Snapshot', 'snapshot'), ('Cause', 'root-cause'), ('Findings', 'findings'), ('Recommendations', 'recommendations'), ('Limitations', 'gaps'), ('Review', 'review')] %}
   <a href="#{{ target }}" class="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 font-medium text-slate-200 transition hover:border-sky-300/40 hover:text-white">{{ label }}</a>
   {% endfor %}
 </nav>
@@ -64,6 +64,53 @@
     {% call card("Executive summary", "summary", None, "document", "sky") %}
     {# Reading text: 16.5px, 1.75 line height, a 68ch measure, slate-100 on the dark glass (well above 7:1). #}
     <div class="prose prose-invert [&>:first-child]:mt-0 [&>:last-child]:mb-0 max-w-[68ch] prose-p:text-[16.5px] prose-p:leading-[1.75] prose-p:text-slate-100 prose-strong:text-white">{{ content.executive_summary | md }}</div>
+    {% endcall %}
+
+    {% call card("Incident snapshot", "snapshot", "Recorded facts", "chart", "sky") %}
+    <div class="grid gap-3 sm:grid-cols-3">
+      <div class="rounded-xl border border-white/10 bg-black/20 p-4">
+        <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">Duration</p>
+        <p data-testid="recorded-duration" class="mt-2 font-mono text-xl font-semibold text-slate-50">{{ highlights.duration or "Ongoing" }}</p>
+        <p class="mt-1 text-xs leading-5 text-slate-400">{{ highlights.incident_state }}</p>
+      </div>
+      <div class="rounded-xl border border-white/10 bg-black/20 p-4">
+        <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">Scope</p>
+        <p class="mt-2 font-mono text-xl font-semibold text-slate-50">{{ o.affected_services | length }} <span class="font-sans text-sm font-normal text-slate-400">services</span></p>
+        <p class="mt-1 break-words text-xs leading-5 text-slate-300">{{ o.affected_services | join(", ") or "None recorded" }}</p>
+      </div>
+      <div class="rounded-xl border border-white/10 bg-black/20 p-4">
+        <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">Alerts</p>
+        <p class="mt-2 font-mono text-xl font-semibold text-slate-50">{{ highlights.recorded_alerts }} <span class="font-sans text-sm font-normal text-slate-400">recorded</span></p>
+        <p class="mt-1 text-xs leading-5 text-slate-400">{{ highlights.grouped_alerts }} grouped by F1</p>
+      </div>
+    </div>
+
+    <div class="mt-6 border-t border-white/[0.08] pt-5">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 class="font-serif text-lg font-semibold text-slate-100">Cited observations</h3>
+        <a href="#findings" class="text-xs font-medium text-sky-200 hover:text-white focus-visible:underline">All findings →</a>
+      </div>
+      <p class="mt-1 text-xs leading-5 text-slate-400">One recorded observation per signal, when supported evidence is available.</p>
+      <div class="mt-4 grid gap-3 xl:grid-cols-3">
+        {% for signal in highlights.signals %}
+        <div data-testid="signal-highlight" class="min-w-0 rounded-xl border border-white/10 bg-white/[0.025] p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">{{ signal_badge(signal.name) }}<span class="font-mono text-[11px] text-slate-400">{{ signal.status }}</span></div>
+          {% if signal.finding %}
+          <p class="mt-3 text-[13px] leading-6 text-slate-200">{{ signal.finding.claim }}</p>
+          <div class="mt-3 flex flex-wrap gap-1.5">{% for link in signal.finding.evidence_links if link.evidence_id in signal.evidence_ids %}{% if loop.index <= 2 %}{{ evidence_chip(link) }}{% endif %}{% endfor %}</div>
+          {% else %}
+          <p class="mt-3 text-[13px] leading-6 text-slate-400">No supported observation cited.</p>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% if highlights.first_action %}
+    <div class="mt-5 flex flex-col gap-2 rounded-xl border border-emerald-300/15 bg-emerald-300/[0.04] px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-5">
+      <div class="min-w-0"><p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-200">First ranked action · {{ highlights.first_action.action_type }} · {{ highlights.first_action.validation }}</p><p class="mt-1.5 text-[13px] leading-6 text-slate-100">{{ highlights.first_action.action }}</p></div>
+      <a href="#recommendations" class="shrink-0 text-xs font-medium text-emerald-200 hover:text-white focus-visible:underline">Review rationale →</a>
+    </div>
+    {% endif %}
     {% endcall %}
 
     {# ---- Root cause ------------------------------------------------------ #}

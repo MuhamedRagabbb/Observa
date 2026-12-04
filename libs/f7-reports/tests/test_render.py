@@ -24,6 +24,26 @@ def test_markdown_labels_signals_and_claim_kinds(engine):
     assert "Version 1 · draft, pending human review" in md
 
 
+def test_markdown_snapshot_uses_recorded_data_and_cites_recommendations(engine):
+    md = rendered(engine, bundle("payments_v2_revised"))
+    assert "## Incident snapshot" in md
+    assert "Recorded duration: 3m 49s" in md
+    assert "F1 recorded the incident end" in md
+    assert "Recorded scope: 3 affected service(s)" in md
+    assert "## Cited observations" in md
+    assert "payments-service logged 37 'payment_failed'" in md
+    recommendations = md.split("## Recommendations", 1)[1].split("## Evidence register", 1)[0]
+    assert "   - Evidence: `INC-" in recommendations
+
+
+def test_markdown_ongoing_report_does_not_claim_recovery(engine):
+    md = rendered(engine, bundle("payments_v1"))
+    snapshot = md.split("## Incident snapshot", 1)[1].split("## Cited observations", 1)[0]
+    assert "Recorded duration: not available while ongoing" in snapshot
+    assert "Incident state: Ongoing at this snapshot" in snapshot
+    assert "F1 recorded the incident end" not in snapshot
+
+
 def test_markdown_marks_unresolved_reference(engine):
     data = {**load("bundles", "missing_f4"), "correlation": load("f3", "correlation_contradiction")}
     md = rendered(engine, ReportInputs.model_validate(data))
@@ -65,5 +85,5 @@ def test_upstream_text_cannot_forge_sections_markup_or_table_cells(engine):
     assert not any(line.startswith("# Verified") for line in md.splitlines())
     assert "<script>" not in md and "&lt;script&gt;" in md
     assert r"not \| really" in md
-    forged = next(line for line in md.splitlines() if "Pool exhausted." in line)
+    forged = next(line for line in md.splitlines() if line.startswith("- Observed: Pool exhausted."))
     assert forged.startswith("- Observed: Pool exhausted.") and "Root-cause assessment" in forged

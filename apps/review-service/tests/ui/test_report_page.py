@@ -30,6 +30,24 @@ def test_page_shows_version_draft_banner_and_status(client, publish):
     assert "Observed payment symptoms in payments-service" in html
 
 
+def test_report_snapshot_uses_recorded_facts_and_supported_findings(client, publish):
+    html = page(client, publish("payments_v2_revised"))
+    assert 'data-testid="snapshot"' in html
+    assert 'data-testid="recorded-duration"' in html
+    assert "3m 49s" in html and "F1 recorded the incident end" in html
+    assert html.count('data-testid="signal-highlight"') == 3
+    assert "payments-service logged 37 &#39;payment_failed&#39;" in html
+    assert "First ranked action" in html and "conditional" in html
+    assert html.index('data-testid="snapshot"') < html.index('id="root-cause"')
+
+
+def test_ongoing_report_snapshot_does_not_show_recorded_end(client, publish):
+    html = page(client, publish("payments_v1"))
+    snapshot = html.split('data-testid="snapshot"', 1)[1].split('id="root-cause"', 1)[0]
+    assert "Ongoing at this snapshot" in snapshot
+    assert "F1 recorded the incident end" not in snapshot
+
+
 def test_inconclusive_banner_rendered(client, publish):
     html = page(client, publish("inconclusive"))
     banner = re.search(r'<div[^>]*data-testid="inconclusive-banner"[^>]*>', html).group(0)

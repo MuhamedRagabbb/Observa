@@ -16,6 +16,7 @@ from markupsafe import Markup
 from sqlalchemy import Connection
 
 from observa_reports.errors import ReportError
+from observa_reports.highlights import report_highlights
 from observa_reports.service import ReportService
 
 from ..views import monitoring_only, report_version
@@ -205,6 +206,7 @@ def _report_page(request: Request, conn: Connection, report_id: str, version: in
                                               delivery_failure=delivery_failure)
     return templates.TemplateResponse(request, "report.html.j2", {
         "content": stored.content, "record": stored.record, "this": this, "history": history,
+        "highlights": report_highlights(stored.content),
         "progress": progress_for({"id": stored.content.overview.incident_id},
                                  Path(request.app.state.settings.F3_RUNS_DIR), published=True),
         "activity": activity_for(source_doc, Path(settings.F3_RUNS_DIR),
