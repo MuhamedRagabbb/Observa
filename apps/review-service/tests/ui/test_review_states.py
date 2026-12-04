@@ -137,9 +137,15 @@ def test_superseded_version_links_to_the_current_one(http, reviewed, engine):
 def test_interpreted_feedback_is_shown_next_to_the_original(http, reviewed, engine):
     v1 = reviewed("payments_v1")
     page = http.get(f"/ui/reports/{v1.report_id}").text
+    assert 'data-testid="revision-progress"' not in page
     http.post(f"/ui/reports/{v1.report_id}/v/1/decide",
               data={"decision": "request_changes", "feedback": "Re-check the traces for orders-service.",
                     **fields(page)})
+    requested = http.get(f"/ui/reports/{v1.report_id}").text
+    assert 'data-testid="revision-progress"' in requested
+    assert 'data-testid="revision-counter"' in requested and "1/4" in requested
+    assert "Waiting to interpret feedback" in requested or "Interpreting feedback" in requested
+    assert "window.location.reload()" in requested
     from observa_hitl.feedback import interpret_handler
     from observa_hitl.interpreter import FakeInterpreter
     from observa_hitl.outbox import INTERPRET_EVENT, Relay
@@ -147,3 +153,9 @@ def test_interpreted_feedback_is_shown_next_to_the_original(http, reviewed, engi
     html = http.get(f"/ui/reports/{v1.report_id}").text
     assert 'data-testid="feedback-intent"' in html and "orders-service" in html
     assert banner(html) == "reinvestigating"
+    assert 'data-testid="revision-progress"' in html and "2/4" in html
+    assert "Re-investigation in progress" in html
+    reviewed("payments_v2_revised", expected_previous=1)
+    revised = http.get(f"/ui/reports/{v1.report_id}").text
+    assert 'data-testid="revision-progress"' not in revised
+    assert "window.location.reload()" not in revised

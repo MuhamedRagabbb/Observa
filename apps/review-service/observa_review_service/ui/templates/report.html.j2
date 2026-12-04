@@ -51,6 +51,7 @@
 {% include "_progress.html.j2" %}
 {% include "_activity.html.j2" %}
 {% include "_cycle_banner.html.j2" %}
+{% if revision_progress and revision_progress.refresh %}<script>setTimeout(() => window.location.reload(), 15000);</script>{% endif %}
 
 <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_23rem]">
   <div class="min-w-0 space-y-8">

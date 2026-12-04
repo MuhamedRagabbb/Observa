@@ -22,7 +22,7 @@ from ..views import monitoring_only, report_version
 from . import session
 from .activity import activity_for
 from .initial import initial_content
-from .progress import incident_doc, initial_progress_for, pending_incidents, progress_for
+from .progress import incident_doc, initial_progress_for, pending_incidents, progress_for, revision_progress_for
 
 router = APIRouter(include_in_schema=False)
 reports = ReportService()
@@ -201,6 +201,8 @@ def _report_page(request: Request, conn: Connection, report_id: str, version: in
     incident_id = stored.content.overview.incident_id
     source_doc = incident_doc(Path(settings.F1_REPORTS_DIR), incident_id) or {"id": incident_id, "status": "resolved"}
     initial_available = initial_content(Path(settings.F1_REPORTS_DIR), Path(settings.F3_RUNS_DIR), incident_id) is not None
+    revision_progress = revision_progress_for(cycle, decisions, is_current=this.version == current,
+                                              delivery_failure=delivery_failure)
     return templates.TemplateResponse(request, "report.html.j2", {
         "content": stored.content, "record": stored.record, "this": this, "history": history,
         "progress": progress_for({"id": stored.content.overview.incident_id},
@@ -209,6 +211,7 @@ def _report_page(request: Request, conn: Connection, report_id: str, version: in
                                  published=True, published_at=stored.record.created_at),
         "initial_progress": initial_progress_for(source_doc, Path(settings.F3_RUNS_DIR)),
         "initial_available": initial_available,
+        "revision_progress": revision_progress,
         "is_current": this.version == current, "current_version": current,
         "can_review": this.version == current and open_for_decision,
         "can_request_changes": this.version == current and can_request,

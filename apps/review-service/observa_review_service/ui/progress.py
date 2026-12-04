@@ -9,6 +9,31 @@ STEPS = ("F1 · Recovery confirmed", "F2 · Final evidence", "F3 · Final correl
          "F4 · Final recommendations", "Final report published")
 INITIAL_STEPS = ("F1 · Incident detected", "F2 · Initial evidence", "F3 · Initial correlation",
                  "F4 · Initial recommendations")
+REVISION_STEPS = ("Change request received", "Feedback interpreted", "Re-investigation", "Revised report published")
+
+
+def revision_progress_for(cycle, decisions: list, *, is_current: bool, delivery_failure=None) -> dict | None:
+    """Show a separate revision track only after a real request on the current version."""
+    if (not is_current or cycle is None
+            or cycle.state not in ("changes_requested", "interpreting", "reinvestigating",
+                                   "clarification_needed", "revision_failed", "limit_reached")
+            or not any(d.decision == "request_changes" for d in decisions)):
+        return None
+    state = cycle.state
+    completed = 2 if state in ("reinvestigating", "revision_failed") else 1
+    if delivery_failure is not None:
+        label = "Processing stopped · retry available"
+    else:
+        label = {
+            "changes_requested": "Waiting to interpret feedback",
+            "interpreting": "Interpreting feedback",
+            "reinvestigating": "Re-investigation in progress",
+            "clarification_needed": "Feedback needs clarification",
+            "revision_failed": "Re-investigation failed",
+            "limit_reached": "Review limit reached",
+        }.get(state, "Change request recorded")
+    return {"completed": completed, "steps": REVISION_STEPS, "label": label,
+            "refresh": state in ("changes_requested", "interpreting", "reinvestigating") and delivery_failure is None}
 
 
 def initial_progress_for(doc: dict, runs_dir: Path) -> dict:
