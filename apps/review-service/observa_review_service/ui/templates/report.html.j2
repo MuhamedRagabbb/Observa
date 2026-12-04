@@ -48,7 +48,6 @@
 </section>
 {% if initial_available %}<a data-testid="initial-report-link" href="/ui/incidents/{{ o.incident_id }}/initial" class="mb-5 inline-block text-sm font-medium text-sky-200 hover:text-white">View initial report →</a>{% endif %}
 {% set review_done = this.review_status == "approved" %}
-{% include "_progress.html.j2" %}
 {% include "_activity.html.j2" %}
 {% include "_cycle_banner.html.j2" %}
 {% if revision_progress and revision_progress.refresh %}<script>setTimeout(() => window.location.reload(), 15000);</script>{% endif %}
@@ -181,7 +180,9 @@
 
   {# ---- Sidebar: one floating glass panel, sections divided by hairlines ----
      Same glass recipe as the content panels, one step darker, so it reads as a separate rail of the same material. #}
-  <aside class="divide-y divide-white/[0.07] self-start rounded-2xl border border-white/[0.09] bg-slate-950/65 bg-gradient-to-b from-white/[0.06] via-white/[0.015] to-transparent shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_18px_40px_-24px_rgb(0_0_0/0.9)] backdrop-blur-2xl backdrop-saturate-150 lg:sticky lg:top-28 lg:mt-0">
+  <div data-testid="progress-sidebar" class="self-start lg:sticky lg:top-28">
+  {% set progress_rail = true %}{% include "_progress.html.j2" %}
+  <aside class="divide-y divide-white/[0.07] rounded-2xl border border-white/[0.09] bg-slate-950/65 bg-gradient-to-b from-white/[0.06] via-white/[0.015] to-transparent shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_18px_40px_-24px_rgb(0_0_0/0.9)] backdrop-blur-2xl backdrop-saturate-150">
     {% call card("Versions", "version-history", (history | length) ~ " total", "versions", "sky", "section") %}
     <ol class="space-y-2.5">
       {% for v in history | reverse %}
@@ -251,5 +252,6 @@
     <a href="/api/v1/reports/{{ this.report_id }}/versions/{{ this.version }}/report.md" class="mt-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 py-2 text-xs font-medium text-sky-200 transition duration-200 ease-out hover:border-sky-400/50 hover:bg-sky-400/10 hover:text-white">{{ icon("download", "h-4 w-4") }}Download Markdown</a>
     {% endcall %}
   </aside>
+  </div>
 </div>
 {% endblock %}

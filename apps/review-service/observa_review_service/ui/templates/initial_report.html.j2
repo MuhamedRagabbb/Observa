@@ -1,7 +1,7 @@
 {% extends "base.html.j2" %}
 {% block title %}{{ incident.id }} · Initial report · OBSERVA{% endblock %}
 {% block content %}
-<div class="mx-auto max-w-5xl lg:mt-[12vh]">
+<div class="mx-auto max-w-6xl lg:mt-[12vh]">
   <a href="{{ '/ui/reports/' ~ final_id if final_id else '/ui/incidents/' ~ incident.id }}" class="text-sm text-sky-200 hover:text-white">← {{ 'Final report' if final_id else 'Incident progress' }}</a>
   <header class="mb-6 mt-5 rounded-2xl border border-sky-300/20 bg-slate-950/70 p-6 backdrop-blur-xl sm:p-8">
     <div class="flex flex-wrap items-center justify-between gap-3"><span class="font-mono text-xs text-slate-400">{{ incident.id }}</span><span class="rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1 text-xs font-medium text-amber-100">Initial report · preliminary</span></div>
@@ -11,8 +11,8 @@
     {% if final_id %}<a href="/ui/reports/{{ final_id }}" class="mt-5 inline-block rounded-lg border border-sky-300/40 bg-sky-300/10 px-4 py-2 text-sm font-semibold text-sky-100">Open final report →</a>{% else %}<p class="mt-4 text-sm text-sky-200">Final report is being prepared.</p>{% endif %}
   </header>
 
-  {% include "_progress.html.j2" %}
-
+  <div class="grid gap-7 lg:grid-cols-[minmax(0,1fr)_20rem]">
+  <div class="min-w-0">
   <section class="mb-6 rounded-2xl border border-white/10 bg-slate-950/70 p-6 sm:p-8">
     <h2 class="font-serif text-2xl font-semibold text-white">Executive summary</h2>
     <div class="prose prose-invert mt-4 max-w-none text-slate-200">{{ content.executive_summary | md }}</div>
@@ -52,6 +52,11 @@
   </section>
   {% endif %}
   {% include "_activity.html.j2" %}
+  </div>
+  <aside data-testid="progress-sidebar" class="self-start lg:sticky lg:top-28">
+    {% set progress_rail = true %}{% include "_progress.html.j2" %}
+  </aside>
+  </div>
 </div>
 {% if not final_id %}<script>setTimeout(() => window.location.reload(), 10000);</script>{% endif %}
 {% endblock %}

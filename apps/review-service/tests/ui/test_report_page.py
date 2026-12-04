@@ -113,6 +113,7 @@ def test_incident_is_visible_before_final_report_with_english_progress(engine, t
         assert "Preparing initial and final reports" in index and "F1 · Recovery confirmed" in index
         page = http.get(f"/ui/incidents/{OPEN_ID}").text
         assert 'data-testid="incident-progress"' in page
+        assert 'data-testid="progress-sidebar"' in page
         assert 'data-testid="initial-counter"' in page and 'data-testid="final-counter"' in page
         assert 'data-testid="live-activity"' in page
         assert "F1 is monitoring recovery" in page
@@ -179,6 +180,7 @@ def test_initial_preview_is_read_only_and_final_starts_at_v1(engine, tmp_path):
         assert "Observed database symptoms in orders-service" in initial.text
         assert 'data-testid="approve-button"' not in initial.text
         assert 'data-testid="initial-counter"' in initial.text and '>4/4<' in initial.text
+        assert initial.text.index('data-testid="progress-sidebar"') > initial.text.index('Executive summary')
         with engine.connect() as conn:
             assert ReportService().catalog(conn) == []
 
@@ -197,6 +199,8 @@ def test_initial_preview_is_read_only_and_final_starts_at_v1(engine, tmp_path):
         final_page = http.get(f"/ui/reports/{record.report_id}").text
         assert 'data-testid="initial-report-link"' in final_page
         assert 'data-testid="final-counter"' in final_page and '>5/5<' in final_page
+        assert final_page.index('data-testid="progress-sidebar"') > final_page.index('Executive summary')
+        assert final_page.index('data-testid="progress-sidebar"') < final_page.index('data-testid="initial-counter"')
 
 
 def test_show_all_activity_keeps_older_incident_events(engine, tmp_path):
