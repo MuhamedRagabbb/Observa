@@ -123,7 +123,7 @@
    `tone` is kept for call-site compatibility and no longer colours the icon. #}
 {% macro card(title, testid=None, meta=None, glyph=None, tone="slate", variant="glass") %}
 {% set surface = "relative rounded-2xl border border-white/[0.09] bg-slate-900/50 bg-gradient-to-b from-white/[0.075] via-white/[0.02] to-transparent shadow-[inset_0_1px_0_rgb(255_255_255/0.09),0_18px_40px_-24px_rgb(0_0_0/0.9)] backdrop-blur-2xl backdrop-saturate-150" if variant == "glass" else "" %}
-<section {% if testid %}data-testid="{{ testid }}" {% endif %}class="{{ surface }}">
+<section {% if testid %}id="{{ testid }}" data-testid="{{ testid }}" {% endif %}class="scroll-mt-28 {{ surface }}">
   <header class="flex items-baseline justify-between gap-4 {{ 'px-7 pt-7 sm:px-9 sm:pt-8' if variant == 'glass' else 'px-6 pt-6' }}">
     <h2 class="flex min-w-0 items-center gap-3 font-serif {{ 'text-[1.6rem]' if variant == 'glass' else 'text-[1.3rem]' }} font-semibold leading-tight tracking-[-0.01em] text-slate-50">{% if glyph %}{{ icon(glyph, "h-5 w-5 text-slate-400", "1.5") }}{% endif %}<span class="min-w-0">{{ title }}</span></h2>
     {% if meta %}<span class="shrink-0 font-mono text-[11px] text-slate-500">{{ meta }}</span>{% endif %}

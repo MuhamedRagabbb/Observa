@@ -48,14 +48,20 @@
 </section>
 {% if initial_available %}<a data-testid="initial-report-link" href="/ui/incidents/{{ o.incident_id }}/initial" class="mb-5 inline-block text-sm font-medium text-sky-200 hover:text-white">View initial report →</a>{% endif %}
 {% set review_done = this.review_status == "approved" %}
-{% include "_activity.html.j2" %}
 {% include "_cycle_banner.html.j2" %}
 {% if revision_progress and revision_progress.refresh %}<script>setTimeout(() => window.location.reload(), 15000);</script>{% endif %}
+
+<nav aria-label="Report sections" class="mb-6 flex flex-wrap gap-2 rounded-xl border border-white/10 bg-slate-950/50 p-3 text-xs backdrop-blur-xl">
+  <span class="px-2 py-1.5 font-semibold text-slate-400">Jump to</span>
+  {% for label, target in [('Summary', 'summary'), ('Cause', 'root-cause'), ('Findings', 'findings'), ('Recommendations', 'recommendations'), ('Limitations', 'gaps'), ('Review', 'review')] %}
+  <a href="#{{ target }}" class="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 font-medium text-slate-200 transition hover:border-sky-300/40 hover:text-white">{{ label }}</a>
+  {% endfor %}
+</nav>
 
 <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_23rem]">
   <div class="min-w-0 space-y-8">
 
-    {% call card("Executive summary", None, None, "document", "sky") %}
+    {% call card("Executive summary", "summary", None, "document", "sky") %}
     {# Reading text: 16.5px, 1.75 line height, a 68ch measure, slate-100 on the dark glass (well above 7:1). #}
     <div class="prose prose-invert [&>:first-child]:mt-0 [&>:last-child]:mb-0 max-w-[68ch] prose-p:text-[16.5px] prose-p:leading-[1.75] prose-p:text-slate-100 prose-strong:text-white">{{ content.executive_summary | md }}</div>
     {% endcall %}
@@ -182,6 +188,7 @@
      Same glass recipe as the content panels, one step darker, so it reads as a separate rail of the same material. #}
   <div data-testid="progress-sidebar" class="self-start lg:sticky lg:top-28">
   {% set progress_rail = true %}{% include "_progress.html.j2" %}
+  {% set activity_drawer = true %}{% include "_activity.html.j2" %}
   <aside class="divide-y divide-white/[0.07] rounded-2xl border border-white/[0.09] bg-slate-950/65 bg-gradient-to-b from-white/[0.06] via-white/[0.015] to-transparent shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_18px_40px_-24px_rgb(0_0_0/0.9)] backdrop-blur-2xl backdrop-saturate-150">
     {% call card("Versions", "version-history", (history | length) ~ " total", "versions", "sky", "section") %}
     <ol class="space-y-2.5">

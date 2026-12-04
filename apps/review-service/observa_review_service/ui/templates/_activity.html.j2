@@ -1,17 +1,28 @@
 {% macro activity_event(event) %}
 <li data-activity-stage="{{ event.stage }}" data-activity-status="{{ event.status }}" class="flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.025] px-3 py-2.5 text-sm">
   <span class="min-w-7 rounded border border-sky-300/30 bg-sky-300/10 px-1.5 py-0.5 text-center font-mono text-[10px] text-sky-200">{{ event.stage }}</span>
-  <span class="flex-1 text-slate-200">{{ event.label }}</span>
+  <span class="min-w-0 flex-1 text-slate-200">{{ event.label }}</span>
   <time class="shrink-0 font-mono text-[11px] text-slate-500" datetime="{{ event.at.isoformat() }}">{{ event.at.strftime('%H:%M:%S') }}</time>
 </li>
 {% endmacro %}
+{% if activity_drawer | default(false) %}
+<div data-testid="activity-rail" class="mb-5">
+  <button data-testid="activity-drawer-toggle" id="activity-drawer-toggle" type="button" aria-controls="activity-drawer" aria-expanded="false" class="w-full rounded-2xl border border-sky-300/20 bg-slate-950/70 p-4 text-left shadow-[0_18px_45px_-30px_rgb(0_0_0/0.9)] backdrop-blur-xl transition hover:border-sky-300/45 focus-visible:outline-sky-300">
+    <span class="flex items-center justify-between gap-3"><span class="font-serif text-xl font-semibold text-slate-50">Live activity</span><span class="rounded-full border border-sky-300/20 bg-sky-300/10 px-2 py-0.5 font-mono text-xs text-sky-200">{{ activity.events | length }}</span></span>
+    <span class="mt-2 block text-xs leading-5 text-slate-300">{{ activity.summary }}</span>
+    <span class="mt-2 block text-xs font-medium text-sky-200">Open activity →</span>
+  </button>
+  <section data-testid="live-activity" id="activity-drawer" role="dialog" aria-label="Live activity" hidden class="fixed inset-x-3 bottom-3 top-24 z-50 overflow-y-auto rounded-2xl border border-sky-300/30 bg-slate-950 p-5 shadow-2xl sm:inset-x-auto sm:right-4 sm:w-[min(30rem,calc(100vw-2rem))] sm:p-6">
+{% else %}
 <section data-testid="live-activity" class="mb-7 rounded-2xl border border-white/10 bg-slate-950/65 p-5 shadow-[0_18px_45px_-30px_rgb(0_0_0/0.9)] backdrop-blur-xl sm:p-7" aria-label="Incident activity">
+{% endif %}
   <div class="flex flex-wrap items-start justify-between gap-3">
     <div>
       <h2 class="font-serif text-2xl font-semibold text-slate-50">Live activity</h2>
       <p data-testid="activity-summary" class="mt-2 text-sm text-sky-100">{{ activity.summary }}</p>
       {% if incident is defined and incident.status == "open" %}<p class="mt-1 text-xs text-slate-400">F1 confirms recovery only after all alerts stay healthy for 60 seconds. Initial analysis may run while the incident is still active.</p>{% endif %}
     </div>
+    {% if activity_drawer | default(false) %}<button id="activity-drawer-close" type="button" class="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-medium text-sky-100 hover:bg-white/10" aria-label="Close live activity">Close ×</button>{% endif %}
     <span class="font-mono text-xs text-slate-400">Last update: {{ activity.updated.strftime('%H:%M:%S UTC') if activity.updated else 'waiting for first event' }}</span>
   </div>
   {% if activity.stale %}<p class="mt-4 rounded-lg border border-amber-300/30 bg-amber-300/10 px-3 py-2 text-xs text-amber-100">No new activity for over 5 minutes. Check the worker status if this continues.</p>{% endif %}
@@ -43,3 +54,23 @@
     <p class="mt-3 text-xs text-slate-500">Incident-specific status events are shown here. Provider output and raw container logs are not displayed.</p>
   </details>
 </section>
+{% if activity_drawer | default(false) %}
+</div>
+<script>
+  (() => {
+    const toggle = document.getElementById("activity-drawer-toggle");
+    const drawer = document.getElementById("activity-drawer");
+    const close = document.getElementById("activity-drawer-close");
+    const setOpen = (open) => {
+      drawer.hidden = !open;
+      toggle.setAttribute("aria-expanded", String(open));
+      (open ? close : toggle).focus();
+    };
+    toggle.addEventListener("click", () => setOpen(true));
+    close.addEventListener("click", () => setOpen(false));
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !drawer.hidden) setOpen(false);
+    });
+  })();
+</script>
+{% endif %}

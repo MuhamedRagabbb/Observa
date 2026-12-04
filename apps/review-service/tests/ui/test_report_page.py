@@ -160,6 +160,11 @@ def test_published_report_shows_human_review_as_current_step(client, publish):
     assert 'data-step="4" data-state="done"' in html
     assert "Human review" in html and 'data-testid="final-counter"' in html
     assert 'data-testid="live-activity"' in html
+    assert 'data-testid="activity-drawer-toggle"' in html
+    assert 'id="activity-drawer" role="dialog" aria-label="Live activity" hidden' in html
+    assert html.index('data-testid="live-activity"') > html.index('Executive summary')
+    assert 'href="#summary"' in html and 'id="summary"' in html
+    assert 'href="#findings"' in html and 'id="findings"' in html
     assert "Final report is ready for human review" in html
 
 
@@ -181,6 +186,8 @@ def test_initial_preview_is_read_only_and_final_starts_at_v1(engine, tmp_path):
         assert 'data-testid="approve-button"' not in initial.text
         assert 'data-testid="initial-counter"' in initial.text and '>4/4<' in initial.text
         assert initial.text.index('data-testid="progress-sidebar"') > initial.text.index('Executive summary')
+        assert 'data-testid="activity-drawer-toggle"' in initial.text
+        assert 'id="activity-drawer" role="dialog" aria-label="Live activity" hidden' in initial.text
         with engine.connect() as conn:
             assert ReportService().catalog(conn) == []
 

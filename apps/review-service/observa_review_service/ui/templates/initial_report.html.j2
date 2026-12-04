@@ -51,10 +51,10 @@
     {% for item in content.limitations %}<p class="mt-3 text-sm text-slate-400">{{ item }}</p>{% endfor %}
   </section>
   {% endif %}
-  {% include "_activity.html.j2" %}
   </div>
   <aside data-testid="progress-sidebar" class="self-start lg:sticky lg:top-28">
     {% set progress_rail = true %}{% include "_progress.html.j2" %}
+    {% set activity_drawer = true %}{% include "_activity.html.j2" %}
   </aside>
   </div>
 </div>
