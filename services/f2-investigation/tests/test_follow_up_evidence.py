@@ -10,6 +10,14 @@ class PoolSample:
                  "claim": "orders-service used 4 of 4 database connections (100% sampled utilization)."}]
 
 
+class EventSample:
+    def lookup(self, signal, task, question):
+        return [{"id": "live-log-1", "service": "orders-service", "indicator": "order_persistence_failed",
+                 "claim": "orders-service recorded 12 order_persistence_failed events."},
+                {"id": "live-log-2", "service": "api-gateway", "indicator": "order_persistence_failed",
+                 "claim": "api-gateway recorded 2 order_persistence_failed events."}]
+
+
 def link(iid, sid, row_id, support):
     return EvidenceLink(evidence_id=f"{iid}/{sid}/metrics#{row_id}", relation="supports",
                         reference_valid=True, relevance_status="relevant", support_status=support)
@@ -36,3 +44,22 @@ def test_pool_sample_does_not_answer_an_unrelated_question():
     result = result_for("Explain payment provider failures for payments-service")
     assert result.status == "partial"
     assert not result.findings and not result.answers[0].evidence_ids
+
+
+def test_named_event_selects_only_matching_service_without_model():
+    task = AgentTask(incident={"id": "INC-pool", "snapshot_id": "r1"}, snapshot_id="r1",
+                     run_id="RUN-1", objectives=["Find order persistence failed for orders-service"], follow_up=True)
+    result = answer_questions("logs", task, [], lambda row: row["claim"], link, "event",
+                              llm=None, client_error=RuntimeError, live=EventSample())
+    assert result.status == "completed"
+    assert [f.service for f in result.findings] == ["orders-service"]
+    assert result.answers[0].evidence_ids == ["INC-pool/r1/metrics#live-log-1"]
+
+
+def test_ambiguous_event_question_does_not_select_nearby_row():
+    task = AgentTask(incident={"id": "INC-pool", "snapshot_id": "r1"}, snapshot_id="r1",
+                     run_id="RUN-1", objectives=["Why did orders-service fail?"], follow_up=True)
+    result = answer_questions("logs", task, [], lambda row: row["claim"], link, "event",
+                              llm=None, client_error=RuntimeError, live=EventSample())
+    assert result.status == "partial"
+    assert not result.findings

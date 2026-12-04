@@ -219,6 +219,47 @@ def test_real_orchestrator_and_f4_publish_v2(loop, agents):
     assert f4["correlation_run_id"] == "corr-2" and f4["incident_id"] == OPEN_ID
 
 
+def test_f3_request_collects_evidence_before_revised_report(loop, agents):
+    calls = []
+
+    def f3(reports, updated, ctx, others):
+        calls.append(updated.run_id)
+        public = f3_public(f"corr-{len(calls)}")
+        state = {"correlated_findings": [], "report": {"history": {"affected_services": ["orders-service"]}}}
+        if len(calls) == 1:
+            public.update(status="partial", leading_candidate_id=None, follow_up_requests=[{
+                "request_id": "f3-follow-1", "incident_id": OPEN_ID, "origin": "correlation",
+                "target_agents": ["metrics"], "objectives": ["Check pool pressure for orders-service"],
+                "source_run_id": updated.run_id}])
+        return public, state
+
+    deliver(loop, f2_for(loop, real_pipeline(loop, agents, f3)))
+    assert len(calls) == 2
+    assert calls[1] != calls[0]
+    assert len(agents["metrics"].tasks) == 1
+    folder = loop.base / "f6" / loop.payload["request_id"]
+    assert (folder / "f2.1.json").is_file() and (folder / "f3.1.json").is_file()
+    assert rows(loop.engine, "SELECT current_version FROM report_heads") == [(2,)]
+
+
+def test_repeated_f3_request_stops_without_unbounded_followups(loop, agents):
+    calls = []
+
+    def f3(reports, updated, ctx, others):
+        calls.append(updated.run_id)
+        public = f3_public(f"corr-{len(calls)}")
+        public.update(status="partial", leading_candidate_id=None, follow_up_requests=[{
+            "request_id": f"f3-follow-{len(calls)}", "incident_id": OPEN_ID, "origin": "correlation",
+            "target_agents": ["metrics"], "objectives": ["Check pool pressure for orders-service"],
+            "source_run_id": updated.run_id}])
+        return public, {"correlated_findings": [], "report": {"history": {"affected_services": ["orders-service"]}}}
+
+    deliver(loop, f2_for(loop, real_pipeline(loop, agents, f3)))
+    assert len(calls) == 2
+    assert len(agents["metrics"].tasks) == 1
+    assert rows(loop.engine, "SELECT current_version FROM report_heads") == [(2,)]
+
+
 def request_changes_again(loop, version, feedback):
     """Request changes on `version` and interpret it; returns the new reinvestigation event payload."""
     alice = ReviewerDirectory.from_file(write_reviewers(loop.base.parent / "reviewers-2.json")).get("rev-alice")

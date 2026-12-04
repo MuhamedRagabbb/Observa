@@ -34,6 +34,24 @@ def _direct_pool_capacity_rows(question, rows):
             and row.get("service", "").casefold() in question.casefold()]
 
 
+def _direct_indicator_rows(question, rows):
+    """Cite a named observation only when the question names its service and exact indicator.
+
+    This proves the observation, never its cause. Broad or ambiguous questions still need
+    model selection and can remain missing when telemetry does not answer them.
+    """
+    words = set(re.findall(r"[a-z0-9]+", question.casefold()))
+    selected = []
+    for row in rows:
+        service, indicator = row.get("service", ""), row.get("indicator", "") or ""
+        if not service or service.casefold() not in question.casefold():
+            continue
+        terms = set(re.findall(r"[a-z0-9]+", indicator.casefold()))
+        if len(terms) >= 2 and terms <= words:
+            selected.append(row)
+    return selected
+
+
 def answer_questions(signal, task, rows, describe, link, indicator, llm, client_error, live=None):
     iid, sid = task.incident.get("id") or task.incident["incident_id"], task.snapshot_id
     retained = {r["id"]: {"service": r["service"], "indicator": r.get(indicator), "claim": describe(r)} for r in rows}
@@ -44,7 +62,10 @@ def answer_questions(signal, task, rows, describe, link, indicator, llm, client_
         if signal == "metrics" and "pool" in words and any(
                 term in words for term in ("active and maximum", "occupancy", "utilization", "reached capacity")):
             index = {key: row for key, row in retained.items() if row["indicator"] == "pool_pressure"}
-        selected, reason = select_rows(question, {k: r["claim"] for k, r in index.items()}, llm, client_error)
+        direct = _direct_pool_capacity_rows(question, list(index.values())) if signal == "metrics" else []
+        direct = direct or _direct_indicator_rows(question, list(index.values()))
+        selected, reason = ([key for key, row in index.items() if row in direct], "") if direct else select_rows(
+            question, {k: r["claim"] for k, r in index.items()}, llm, client_error)
         uncertainty = "Retained sample only."
         if not selected:
             reason = reason.replace("The sample", "The retained sample")
@@ -57,6 +78,7 @@ def answer_questions(signal, task, rows, describe, link, indicator, llm, client_
                 # Short model-facing labels map back to immutable evidence IDs.
                 lookup = {f"S{n}": row for n, row in enumerate(source_rows, 1)}
                 direct = _direct_pool_capacity_rows(question, source_rows) if signal == "metrics" else []
+                direct = direct or _direct_indicator_rows(question, source_rows)
                 if direct:
                     selected = [row["id"] for row in direct]
                 else:
