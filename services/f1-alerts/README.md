@@ -36,7 +36,7 @@ The default host ports are 9090 for Prometheus, 3100 for Loki and 16686 for Jaeg
 
 ## Detection and recovery
 
-F1 polls every 5 seconds. Most rules examine the preceding 60 seconds. A signal must remain bad for 20 seconds before its alert fires. A new incident starts as `open`, keeps its ID as its revision increases and becomes `resolved` once every attached alert has recovered. Each firing alert needs 60 seconds of consecutive healthy readings. Low traffic and missing data can leave a reading unknown. A sufficiently long polling gap resets the confirmation timers.
+F1 polls every 5 seconds. Most rules examine the preceding 60 seconds. A signal must remain bad for 20 seconds before its alert fires. A new incident starts as `open`, keeps its ID as its revision increases and becomes `resolved` once every attached alert has recovered. Each firing alert needs 30 seconds of consecutive healthy readings. Low traffic and missing data can leave a reading unknown. A sufficiently long polling gap resets the confirmation timers.
 
 | Rule | Default trigger |
 | --- | --- |
