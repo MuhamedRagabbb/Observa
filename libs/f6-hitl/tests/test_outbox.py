@@ -7,7 +7,7 @@ from sqlalchemy import text
 from observa_hitl.contracts import DecisionCommand
 from observa_hitl.errors import F6Error
 from observa_hitl.outbox import (INTERPRET_EVENT, MEMORY_EVENT, Outbox, PermanentFailure, Relay, backoff_seconds,
-                                  memory_handler)
+                                  memory_handler, provider_wait_seconds)
 from observa_hitl.projections import memory_sync_status, review_status
 from observa_review_service.mocks.memory_sink import FakeMemorySink
 
@@ -75,6 +75,29 @@ def test_sink_outage_retries_then_stored(engine, uow, clock, approved):
 
 def test_backoff_is_exponential_and_capped():
     assert [backoff_seconds(n) for n in (0, 1, 2, 3, 6, 7, 20)] == [5, 10, 20, 40, 300, 300, 300]
+
+
+def test_provider_429_wait_does_not_consume_outbox_attempts(engine, clock, approved):
+    calls = []
+
+    def handler(payload):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("Groq HTTP 429: Please try again in 8m36.24s")
+
+    relay = Relay(engine, {MEMORY_EVENT: handler}, max_attempts=1, clock=clock)
+    assert relay.run_once() == 1
+    row = event_row(engine, approved.decision_id)
+    assert row.status == "pending" and row.attempts == 0
+    assert relay.run_once() == 0
+    clock.advance(522)
+    assert relay.run_once() == 1
+    assert event_row(engine, approved.decision_id).status == "delivered"
+    assert calls == [1, 1]
+    assert provider_wait_seconds("HTTP 429: Please try again in 1h2m3.1s") == 3729
+    assert provider_wait_seconds("Error code: 429 - Please try again in 2m0s") == 125
+    assert provider_wait_seconds("HTTP 429: Please try again in 697.5ms") == 6
+    assert provider_wait_seconds("HTTP 500: Please try again in 1m0s") is None
 
 
 def test_permanent_outage_marks_failed_not_stored(engine, uow, clock, approved, publish):

@@ -46,6 +46,31 @@ def test_pool_sample_does_not_answer_an_unrelated_question():
     assert not result.findings and not result.answers[0].evidence_ids
 
 
+def test_ratio_does_not_replace_requested_active_and_maximum_counts():
+    task = AgentTask(incident={"id": "INC-pool", "snapshot_id": "r1"}, snapshot_id="r1",
+                     run_id="RUN-1", objectives=[
+                         "Verify active and maximum database pool connections for orders-service"], follow_up=True)
+    retained = [{"id": "M6", "service": "orders-service", "rule": "pool_pressure",
+                 "claim": "orders-service breached pool_pressure with trigger value 1.0"}]
+    result = answer_questions("metrics", task, retained, lambda row: row["claim"], link, "rule",
+                              llm=None, client_error=RuntimeError, live=PoolSample())
+    assert result.status == "completed"
+    assert result.answers[0].evidence_ids == ["INC-pool/r1/metrics#live-pool-1"]
+    assert "4 of 4" in result.answers[0].answer
+
+
+def test_ratio_alone_leaves_active_and_maximum_counts_missing():
+    task = AgentTask(incident={"id": "INC-pool", "snapshot_id": "r1"}, snapshot_id="r1",
+                     run_id="RUN-1", objectives=[
+                         "Verify active and maximum database pool connections for orders-service"], follow_up=True)
+    retained = [{"id": "M6", "service": "orders-service", "rule": "pool_pressure",
+                 "claim": "orders-service breached pool_pressure with trigger value 1.0"}]
+    result = answer_questions("metrics", task, retained, lambda row: row["claim"], link, "rule",
+                              llm=None, client_error=RuntimeError)
+    assert result.status == "partial"
+    assert not result.answers[0].evidence_ids
+
+
 def test_named_event_selects_only_matching_service_without_model():
     task = AgentTask(incident={"id": "INC-pool", "snapshot_id": "r1"}, snapshot_id="r1",
                      run_id="RUN-1", objectives=["Find order persistence failed for orders-service"], follow_up=True)
@@ -63,3 +88,15 @@ def test_ambiguous_event_question_does_not_select_nearby_row():
                               llm=None, client_error=RuntimeError, live=EventSample())
     assert result.status == "partial"
     assert not result.findings
+
+
+def test_explicit_service_log_request_selects_only_that_service():
+    task = AgentTask(incident={"id": "INC-pool", "snapshot_id": "r1"}, snapshot_id="r1",
+                     run_id="RUN-1", objectives=[
+                         "log records from orders-service: Opening investigation: no log records in the retained sample"],
+                     follow_up=True)
+    result = answer_questions("logs", task, [], lambda row: row["claim"], link, "event",
+                              llm=None, client_error=RuntimeError, live=EventSample())
+    assert result.status == "completed"
+    assert [f.service for f in result.findings] == ["orders-service"]
+    assert result.answers[0].evidence_ids == ["INC-pool/r1/metrics#live-log-1"]

@@ -1,12 +1,30 @@
 """Durable jobs pinned to F1 snapshots. One opening and one job per resolved revision."""
 from contextlib import closing
 import json
+import math
 from pathlib import Path
+import re
 import sqlite3
 import time
 
 MAX_ATTEMPTS = 8
 CLAIM_LEASE_SECONDS = 900
+
+
+def provider_wait_seconds(error: Exception) -> int | None:
+    """Honor a provider's 429 wait instead of exhausting the job's retry budget early."""
+    message = str(error)
+    if not re.search(r"\b(?:HTTP|Error code:)\s*429\b", message, re.I):
+        return None
+    match = re.search(r"Please try again in\s+(?:(\d+)h)?(?:(\d+)m)?(\d+(?:\.\d+)?)s", message, re.I)
+    if not match:
+        milliseconds = re.search(r"Please try again in\s+(\d+(?:\.\d+)?)ms\b", message, re.I)
+        if milliseconds:
+            return max(5, math.ceil(float(milliseconds.group(1)) / 1000) + 5)
+        return None
+    hours, minutes, seconds = match.groups()
+    return max(5, min(86400, math.ceil(int(hours or 0) * 3600 + int(minutes or 0) * 60 +
+                                       float(seconds)) + 5))
 
 
 def discover(db, reports: Path):
@@ -109,10 +127,11 @@ def process_next(db, reports: Path, output: Path, process, on_failure=None) -> b
     try:
         process(reports, iid, output / iid, snapshot)
     except Exception as exc:
-        next_attempt = attempts + 1
         retryable = getattr(exc, "retryable", True)
+        wait = provider_wait_seconds(exc) if retryable else None
+        next_attempt = attempts if wait is not None else attempts + 1
         failed = not retryable or next_attempt >= MAX_ATTEMPTS
-        delay = min(300, 5 * 2 ** min(attempts, 6))
+        delay = wait if wait is not None else min(300, 5 * 2 ** min(attempts, 6))
         message = f"{type(exc).__name__}: {exc}"[:1000]
         with db:
             if failed:

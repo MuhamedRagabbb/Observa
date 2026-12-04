@@ -26,12 +26,21 @@ def select_rows(question, rows, llm, client_error):
 
 
 def _direct_pool_capacity_rows(question, rows):
-    """A scoped Prometheus active/max sample directly answers a pool capacity question."""
+    """Only an actual active/max pair answers a pool capacity question."""
     if not re.search(r"active (?:and|connection)|maximum pool|pool (?:occupancy|utilization|capacity)|reached capacity",
                      question, re.I):
         return []
     return [row for row in rows if row.get("indicator") == "pool_pressure"
-            and row.get("service", "").casefold() in question.casefold()]
+            and row.get("service", "").casefold() in question.casefold()
+            and re.search(r"\bused\s+\d+(?:\.\d+)?\s+of\s+\d+(?:\.\d+)?\s+database connections\b",
+                          row.get("claim", ""), re.I)]
+
+
+def _requires_pool_counts(question):
+    words = question.casefold()
+    return "pool" in words and bool(re.search(
+        r"\bactive\b.*\bmax(?:imum)?\b|\bmax(?:imum)?\b.*\bactive\b|"
+        r"\bmax(?:imum)?\s+(?:database\s+)?pool\b|\bpool\s+capacity\b", words))
 
 
 def _direct_indicator_rows(question, rows):
@@ -52,17 +61,29 @@ def _direct_indicator_rows(question, rows):
     return selected
 
 
+def _direct_service_log_rows(question, rows):
+    """An explicit request for a service's log records needs no model selection."""
+    match = re.match(r"log records from ([a-z0-9_-]+)(?::|$)", question.strip(), re.I)
+    if not match:
+        return []
+    service = match.group(1).casefold()
+    return [row for row in rows if row.get("service", "").casefold() == service][:5]
+
+
 def answer_questions(signal, task, rows, describe, link, indicator, llm, client_error, live=None):
     iid, sid = task.incident.get("id") or task.incident["incident_id"], task.snapshot_id
     retained = {r["id"]: {"service": r["service"], "indicator": r.get(indicator), "claim": describe(r)} for r in rows}
     findings, answers, gaps = {}, [], []
     for question in task.objectives:
-        index = retained
+        # F1's pool_pressure profile stores a ratio. It cannot establish the active and
+        # maximum connection counts, even when its rule name matches the question.
+        index = {} if signal == "metrics" and _requires_pool_counts(question) else retained
         words = question.casefold()
         if signal == "metrics" and "pool" in words and any(
                 term in words for term in ("active and maximum", "occupancy", "utilization", "reached capacity")):
             index = {key: row for key, row in retained.items() if row["indicator"] == "pool_pressure"}
         direct = _direct_pool_capacity_rows(question, list(index.values())) if signal == "metrics" else []
+        direct = direct or (_direct_service_log_rows(question, list(index.values())) if signal == "logs" else [])
         direct = direct or _direct_indicator_rows(question, list(index.values()))
         selected, reason = ([key for key, row in index.items() if row in direct], "") if direct else select_rows(
             question, {k: r["claim"] for k, r in index.items()}, llm, client_error)
@@ -78,6 +99,7 @@ def answer_questions(signal, task, rows, describe, link, indicator, llm, client_
                 # Short model-facing labels map back to immutable evidence IDs.
                 lookup = {f"S{n}": row for n, row in enumerate(source_rows, 1)}
                 direct = _direct_pool_capacity_rows(question, source_rows) if signal == "metrics" else []
+                direct = direct or (_direct_service_log_rows(question, source_rows) if signal == "logs" else [])
                 direct = direct or _direct_indicator_rows(question, source_rows)
                 if direct:
                     selected = [row["id"] for row in direct]

@@ -16,18 +16,19 @@ another, so a long F2 run does delay approvals and interpretation; deploy two wo
 workers may run at once: claims are leased and acknowledgements are fenced.
 """
 import argparse
+import json
 import time
 from collections.abc import Callable
 from datetime import datetime, timezone
 
 from sqlalchemy import Engine, func, select
 
-from observa_hitl.feedback import interpret_handler, reinvestigation_handler
+from observa_hitl.feedback import handle_revision_failed, interpret_handler, reinvestigation_handler
 from observa_hitl.interpreter import FakeInterpreter, FeedbackInterpreter
 from observa_hitl.outbox import INTERPRET_EVENT, MEMORY_EVENT, REINVESTIGATION_EVENT, Handler, Relay, \
     memory_handler
 from observa_hitl.ports import MemorySink, Reinvestigator
-from observa_hitl.tables import outbox_events
+from observa_hitl.tables import outbox_events, reinvestigations, review_cycles
 
 from .db import make_engine, upgrade
 from .mocks.memory_sink import FileMemorySink
@@ -51,6 +52,34 @@ def build_interpreter(settings: Settings) -> FeedbackInterpreter:
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _terminal_failure(conn, payload: dict, error: str, *, clock: Callable[[], datetime] = _now) -> None:
+    """Close a revision when its delivery permanently fails, in the same transaction as the outbox."""
+    request_id = payload.get("request_id")
+    state = conn.execute(select(reinvestigations.c.status, review_cycles.c.state).join(
+        review_cycles, reinvestigations.c.review_cycle_id == review_cycles.c.review_cycle_id).where(
+        reinvestigations.c.request_id == request_id)).one_or_none() if request_id else None
+    if state == ("requested", "reinvestigating"):
+        handle_revision_failed(conn, request_id, error, clock=clock)
+
+
+def reconcile_failed_reinvestigations(engine: Engine, *, clock: Callable[[], datetime] = _now) -> int:
+    """Repair terminal failures recorded before the terminal callback was installed."""
+    count = 0
+    with engine.begin() as conn:
+        failed = conn.execute(select(outbox_events.c.payload, outbox_events.c.last_error).where(
+            outbox_events.c.event_type == REINVESTIGATION_EVENT,
+            outbox_events.c.status == "failed")).all()
+        for payload, error in failed:
+            request_id = json.loads(payload).get("request_id")
+            state = conn.execute(select(reinvestigations.c.status, review_cycles.c.state).join(
+                review_cycles, reinvestigations.c.review_cycle_id == review_cycles.c.review_cycle_id).where(
+                reinvestigations.c.request_id == request_id)).one_or_none() if request_id else None
+            if state == ("requested", "reinvestigating"):
+                _terminal_failure(conn, {"request_id": request_id}, error or "Re-investigation failed.", clock=clock)
+                count += 1
+    return count
 
 
 def _build_memory_sink(settings: Settings) -> MemorySink:
@@ -119,7 +148,8 @@ def build_handlers(settings: Settings, engine: Engine, *, memory_sink: MemorySin
 def build_relay(settings: Settings, engine: Engine, *, clock: Callable[[], datetime] = _now, **kw) -> Relay:
     """One relay over every event with the outbox lease (the default fixture setup)."""
     return Relay(engine, build_handlers(settings, engine, clock=clock, **kw), max_attempts=settings.OUTBOX_MAX_ATTEMPTS,
-                 lease_seconds=settings.OUTBOX_LEASE_SECONDS, clock=clock)
+                 lease_seconds=settings.OUTBOX_LEASE_SECONDS, clock=clock,
+                 on_terminal_failure=lambda conn, payload, error: _terminal_failure(conn, payload, error, clock=clock))
 
 
 def build_relays(settings: Settings, engine: Engine, *, events: frozenset[str] | None = None,
@@ -140,7 +170,9 @@ def build_relays(settings: Settings, engine: Engine, *, events: frozenset[str] |
         # so a second queued run could start near the end of (or after) its lease and be claimed twice.
         relays.append(Relay(engine, handlers, max_attempts=settings.REINVESTIGATION_MAX_ATTEMPTS,
                             lease_seconds=settings.REINVESTIGATION_LEASE_SECONDS, clock=clock,
-                            event_types=frozenset({REINVESTIGATION_EVENT}), batch=1))
+                            event_types=frozenset({REINVESTIGATION_EVENT}), batch=1,
+                            on_terminal_failure=lambda conn, payload, error: _terminal_failure(
+                                conn, payload, error, clock=clock)))
     return relays
 
 
@@ -190,6 +222,9 @@ def main(argv: list[str] | None = None) -> None:
     engine = make_engine(settings.DATABASE_URL)
     relays = build_relays(settings, engine, events=events)
     try:
+        repaired = reconcile_failed_reinvestigations(engine)
+        if repaired:
+            print(f"Reconciled {repaired} failed re-investigation(s).", flush=True)
         while True:
             processed = drain(relays)
             if args.once or processed:
