@@ -5,7 +5,7 @@ from pathlib import Path
 SERVICES = ("api-gateway", "orders-service", "inventory-service", "payments-service")
 
 DEFAULTS = {
-    "environment": "local", "poll_seconds": 10, "window_seconds": 60,
+    "environment": "local", "poll_seconds": 5, "window_seconds": 60,
     "pending_seconds": 20, "recovery_seconds": 60, "group_window_seconds": 120,
     "startup_grace_seconds": 120, "freshness_seconds": 30, "min_requests": 10, "log_limit": 1000, "trace_limit": 12,
     "thresholds": {"http_errors": .15, "latency": 2.0, "pool_pressure": .9,

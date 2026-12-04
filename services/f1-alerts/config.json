@@ -1,6 +1,6 @@
 {
   "environment": "local",
-  "poll_seconds": 10,
+  "poll_seconds": 5,
   "window_seconds": 60,
   "pending_seconds": 20,
   "recovery_seconds": 60,
