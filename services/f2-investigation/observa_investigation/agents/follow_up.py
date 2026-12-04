@@ -1,5 +1,6 @@
 """Answer a correlation question using retained rows, then scoped source evidence."""
 import json
+import re
 
 from ..contracts import EvidenceAnswer, MissingEvidence, SignalFinding
 from .base import AgentResult
@@ -24,6 +25,15 @@ def select_rows(question, rows, llm, client_error):
         return [], "The model could not return verifiable citations for this question."
 
 
+def _direct_pool_capacity_rows(question, rows):
+    """A scoped Prometheus active/max sample directly answers a pool capacity question."""
+    if not re.search(r"active (?:and|connection)|maximum pool|pool (?:occupancy|utilization|capacity)|reached capacity",
+                     question, re.I):
+        return []
+    return [row for row in rows if row.get("indicator") == "pool_pressure"
+            and row.get("service", "").casefold() in question.casefold()]
+
+
 def answer_questions(signal, task, rows, describe, link, indicator, llm, client_error, live=None):
     iid, sid = task.incident.get("id") or task.incident["incident_id"], task.snapshot_id
     retained = {r["id"]: {"service": r["service"], "indicator": r.get(indicator), "claim": describe(r)} for r in rows}
@@ -46,8 +56,12 @@ def answer_questions(signal, task, rows, describe, link, indicator, llm, client_
             else:
                 # Short model-facing labels map back to immutable evidence IDs.
                 lookup = {f"S{n}": row for n, row in enumerate(source_rows, 1)}
-                keys, reason = select_rows(question, {k: r["claim"] for k, r in lookup.items()}, llm, client_error)
-                selected = [lookup[k]["id"] for k in keys]
+                direct = _direct_pool_capacity_rows(question, source_rows) if signal == "metrics" else []
+                if direct:
+                    selected = [row["id"] for row in direct]
+                else:
+                    keys, reason = select_rows(question, {k: r["claim"] for k, r in lookup.items()}, llm, client_error)
+                    selected = [lookup[k]["id"] for k in keys]
                 index = {r["id"]: r for r in source_rows}
                 uncertainty = "Observed in the queried telemetry window."
                 if not source_rows:
