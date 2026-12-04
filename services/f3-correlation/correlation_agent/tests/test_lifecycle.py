@@ -3,6 +3,7 @@ from contextlib import closing
 from pathlib import Path
 import sqlite3
 import tempfile
+import time
 import unittest
 
 from correlation_agent.agent.history import failed_trace_edges, release_findings
@@ -125,6 +126,41 @@ class LifecycleTests(unittest.TestCase):
                 self.assertEqual(calls, [1])
                 self.assertEqual((attempts, done, retry_at), (1, 1, 0))
                 self.assertFalse(process_next(db, root, root, fail))
+
+    def test_provider_429_wait_preserves_retry_budget(self):
+        class QuotaWait(RuntimeError):
+            retryable = True
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            incident = root / "INC-a"
+            incident.mkdir()
+            (incident / "incident.json").write_text(json.dumps(
+                dict(id="INC-a", status="resolved", snapshot_id="r1")))
+            with closing(sqlite3.connect(root / "queue.sqlite3")) as db:
+                discover(db, root)
+
+                def limited(*_):
+                    raise QuotaWait("Groq HTTP 429: Please try again in 8m36.24s")
+
+                self.assertTrue(process_next(db, root, root, limited))
+                attempts, done, retry_at = db.execute(
+                    "SELECT attempts,done,retry_at FROM report_jobs").fetchone()
+                self.assertEqual((attempts, done), (0, 0))
+                self.assertGreater(retry_at, time.time() + 520)
+                self.assertFalse(process_next(db, root, root, limited))
+                db.execute("UPDATE report_jobs SET retry_at=0")
+                db.commit()
+                self.assertTrue(process_next(db, root, root, lambda *_: None))
+                self.assertEqual(db.execute("SELECT attempts,done FROM report_jobs").fetchone(), (0, 1))
+
+        self.assertEqual(watch.provider_wait_seconds(RuntimeError(
+            "HTTP 429: Please try again in 1h2m3.1s")), 3729)
+        self.assertEqual(watch.provider_wait_seconds(RuntimeError(
+            "Error code: 429 - Please try again in 2m0s")), 125)
+        self.assertEqual(watch.provider_wait_seconds(RuntimeError(
+            "HTTP 429: Please try again in 697.5ms")), 6)
+        self.assertIsNone(watch.provider_wait_seconds(RuntimeError("HTTP 500: Please try again in 10m0s")))
 
     def test_release_requires_service_version_and_time(self):
         base = {"service.name": "orders", "service.version": "v2", "deployment.id": "d"}

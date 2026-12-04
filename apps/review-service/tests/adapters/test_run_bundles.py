@@ -1,5 +1,7 @@
 """RunBundles: real F1-F4 run folders become F7 ReportInputs."""
 import pytest
+from observa_investigation.contracts import MissingEvidence, SignalFinding
+from observa_reports.assemble import assemble
 
 from observa_review_service.adapters.run_bundles import RunBundles, RunContext, incident_from_f1
 
@@ -70,6 +72,71 @@ def test_latest_prefers_final_over_initial(tmp_path):
     inputs = RunBundles(reports, runs).latest(base)
     assert inputs.investigation.run_id == "inv-1" and inputs.correlation.run_id == "corr-1"
     assert inputs.recommendations.recommendation_options[0].action == "Final action"
+
+
+def test_final_ready_waits_for_resolved_f1_and_all_final_outputs(tmp_path):
+    reports, runs, base = make_run(tmp_path, f2=f2_result("opening"), f3=f3_public("corr-open"),
+                                   f4=f4_result("corr-open"), stage="initial")
+    f1_snapshot(reports, f1_doc("open"), "r3-open")
+    bundles = RunBundles(reports, runs)
+    assert bundles.final_ready(base) is None
+
+    closed = f1_snapshot(reports, resolved(f1_doc("open")), "r4-final")
+    assert closed["status"] == "resolved" and bundles.final_ready(base) is None
+    dump(base / "f2" / "investigation.json", f2_result("final"))
+    dump(base / "f3" / ".state" / "correlation.json", {
+        "source_run_id": "final", "report": {"history": {"phase": "final", "snapshot_id": "r4-final"}}})
+    assert bundles.final_ready(base) is None  # F3 and F4 still mirror the opening pass
+    dump(base / "f3" / "output.json", f3_public("corr-final"))
+    assert bundles.final_ready(base) is None
+    dump(base / "f4" / "output.json", f4_result("corr-final"))
+    ready = bundles.final_ready(base)
+    assert ready is not None and ready.incident.end_time is not None
+    assert ready.investigation.run_id == "final"
+    assert ready.correlation.run_id == "corr-final"
+
+
+def test_initial_ready_uses_opening_snapshot_even_after_recovery(tmp_path):
+    reports, runs, base = make_run(tmp_path, f2=f2_result("opening"), f3=f3_public("corr-open"),
+                                   f4=f4_result("corr-open"), stage="initial")
+    opened = f1_snapshot(reports, f1_doc("open"), "r1-opening")
+    bundles = RunBundles(reports, runs)
+    assert bundles.initial_ready(base) is None
+    dump(base / "f3" / ".state" / "correlation.initial.json", {
+        "source_run_id": "opening", "report": {"history": {"phase": "initial", "snapshot_id": "r1-opening"}}})
+    dump(base / "f3" / "output.initial.json", f3_public("corr-open"))
+    dump(base / "f4" / "output.initial.json", f4_result("corr-open"))
+    preview = bundles.initial_ready(base)
+    assert preview is not None and preview.incident.end_time is None
+    f1_snapshot(reports, resolved(opened), "r2-recovered")
+    assert bundles.initial_ready(base).incident.end_time is None
+    assert bundles.final_ready(base) is None
+
+
+def test_final_report_uses_peak_metrics_when_opening_snapshot_had_none(tmp_path):
+    opening = f2_result("opening")
+    opening.metrics_output.status = "inconclusive"
+    opening.missing_evidence = [MissingEvidence(required="metric observations", requested_from="metrics",
+                                                reason="no metric evidence in this snapshot", status="unavailable")]
+    opening.status = "partial"
+    reports, runs, base = make_run(tmp_path, f2=opening, f3=f3_public(), f4=f4_result())
+    peak = f2_result("peak")
+    peak.metrics_output.findings = [SignalFinding(
+        finding_id="peak:metrics:F1", signal_type="metrics", service="orders-service",
+        claim="orders-service breached the latency rule", claim_kind="observation", indicator="latency",
+        evidence_links=[{"evidence_id": "INC-F1-SAMPLE-OPEN/r6-peak/metrics#M1", "relation": "supports",
+                         "reference_valid": True, "relevance_status": "relevant", "support_status": "supported"}],
+        execution_status="completed", uncertainty=None)]
+    dump(base / "f2" / "investigation.impact.json", peak)
+
+    inputs = RunBundles(reports, runs).latest(base)
+    report = assemble(inputs)
+    assert inputs.investigation.run_id == "opening"  # review follow-ups still locate the source run
+    assert report.findings.metrics.status == "completed"
+    assert len(report.findings.metrics.findings) == 1
+    assert any(entry.snapshot_id == "r6-peak" for entry in report.evidence_register)
+    assert not any(gap.required == "metric observations" for gap in report.missing_evidence)
+    assert opening.metrics_output.findings == []  # report assembly must not mutate F2's checkpoint
 
 
 def test_latest_falls_back_to_initial_and_leaves_missing_stages_null(tmp_path):

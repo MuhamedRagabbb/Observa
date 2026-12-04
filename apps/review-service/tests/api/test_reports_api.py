@@ -68,6 +68,16 @@ def test_markdown_export_endpoint(client, publish):
     assert response.text.startswith("# Incident report · INC-6558d5b7036a44934e9e")
 
 
+def test_markdown_export_uses_current_review_status(client, publish):
+    record = publish("payments_v1")
+    client.app.state.status_reader = lambda conn, report_id, version: "approved"
+    response = client.get(f"/api/v1/reports/{record.report_id}/versions/1/report.md")
+    assert response.status_code == 200
+    assert "Version 1 · approved" in response.text
+    assert "> Review status: approved." in response.text
+    assert "Draft: pending human review" not in response.text
+
+
 def test_unknown_report_404_envelope(client, publish):
     publish("payments_v1")
     for path in ("/api/v1/reports/RPT-missing", "/api/v1/reports/RPT-missing/versions/1"):

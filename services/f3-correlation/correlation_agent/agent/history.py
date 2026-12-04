@@ -2,16 +2,17 @@
 from datetime import datetime
 import json
 
-from observa_alerts.evidence import checked_file, load_manifest, read_evidence
+from observa_alerts.evidence import checked_file, load_manifest, page_evidence, verified_rows
 from observa_alerts.report import SNAPSHOT_ID, incident_root
 
 from .state import AlertPeak, Dependency, IncidentHistory, Observation, OpeningAlert
 
 
-def records(reports, iid, sid, ref):
+def records(root, manifest, iid, sid, ref):
+    rows = verified_rows(root, manifest, ref)
     cursor = 0
     while cursor is not None:
-        page = read_evidence(reports, iid, sid, ref, cursor=cursor, limit=100, max_bytes=65536)
+        page = page_evidence(manifest, iid, sid, ref, rows, cursor=cursor, limit=100, max_bytes=65536)
         if page["error"]:
             raise ValueError(f"Cannot read {iid}/{sid}/{ref} at record {cursor}")
         for index, item in enumerate(page["items"], cursor):
@@ -107,7 +108,7 @@ def load_history(reports, iid, selected):
             if not blob or (ref, blob["sha256"]) in seen_blobs:
                 continue
             seen_blobs.add((ref, blob["sha256"]))
-            entries = records(reports, iid, sid, ref)
+            entries = records(root, manifest, iid, sid, ref)
             if ref == "logs":
                 for key, finding in release_findings(entries, iid, sid, selected_doc["affected_services"]):
                     releases.setdefault(key, finding)

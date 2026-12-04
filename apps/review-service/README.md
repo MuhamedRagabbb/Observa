@@ -1,6 +1,8 @@
 # OBSERVA review service (F7 reports + F6 human review)
 
-This service turns an incident's F1–F4 outputs into a versioned report (F7) and puts every version in front of an SRE reviewer (F6). The reviewer either approves that exact version or requests changes in writing. An approved version is handed to incident memory (F5). A change request is interpreted into structured revision requests, sent to F2 for a targeted re-investigation, and the revised report comes back as the next version for another review. Nothing is approved automatically.
+This service shows a read-only **Initial report** after the opening F2/F3/F4 analysis, even while F1 is still monitoring the incident. It is assembled from the pinned opening snapshot and is never a version, review decision, or F5 memory record. After F1 resolves the incident and the final F2/F3/F4 analysis finishes, F7 publishes the **Final report** as v1 for an SRE reviewer (F6). The reviewer either approves that exact version or requests changes in writing. An approved version is handed to incident memory (F5). A change request is interpreted into structured revision requests, sent to F2 for a targeted re-investigation, and the revised final report comes back as the next version. Nothing is approved automatically. Subsequent automatic upstream changes do not create versions; only the review revision flow does. Reports and versions published before this change remain in the database.
+
+The pending incident, initial report and final report pages show independent initial/final progress counters and an incident-scoped Live activity feed. F2/F3 opening analysis can be visible while F1 is still monitoring recovery. Workers write fixed status codes under the run folder; the UI never serves raw Docker logs, provider responses, or exception text. The pending page refreshes every 10 seconds and warns when no event or F1 update has been recorded for five minutes. The latest 12 events are visible by default; **Show all activity** expands the older recorded events.
 
 The root integrated Compose stack uses real F2-F5 services. The standalone review Compose file is a smaller UI demo: it can seed reports from fixtures, write approved decisions to a local file sink, and use a fixture-based re-investigator.
 
@@ -49,10 +51,11 @@ The UI listens on 127.0.0.1:8095 only. The compose project is called `observa-re
 
 | Service | Image | Role |
 | --- | --- | --- |
-| `review` | `observa-review-service:local` | UI and API on `127.0.0.1:8095`, database in the `review-data` volume (`observa_review-data`) |
+| `review` | `observa-review-service:local` | UI and API on `127.0.0.1:8095`, database in the `review-data` volume (`observa_review-data`); reads F1 reports and run artifacts for per-incident progress |
 | `review-worker` | `observa-review-service:local` | `--events memory,interpret` with `MEMORY_SINK=f5`; the only service that writes the F5 database (`../data` mounted read-write at `/memory`) |
 | `review-reinvestigate` | `observa-review-agents:local` | `--events reinvestigation` with `REINVESTIGATOR=f2`; runs F2/F3/F4 for reviewer follow-ups, reads `/memory` read-only and writes checkpoints under `/runs` |
 | `review-ingest` | `observa-review-service:local` | `python -m observa_review_service.ingest --loop`; posts finished run folders to `review` |
+| `reset-control` | `observa-review-service:local` | Local-only demo reset controller. It has no published port and is the only service with Docker socket access. |
 
 Prerequisites:
 
@@ -70,10 +73,10 @@ docker compose -f apps/review-service/compose.yaml down
 Then, from the repository root:
 
 ```sh
-docker compose up --build -d review review-worker review-reinvestigate review-ingest
+docker compose up --build -d review review-worker review-reinvestigate review-ingest reset-control
 ```
 
-WARNING: this command starts only the four review services and what they depend on (`memory-init`). A plain `docker compose up` in the root starts the whole `observa` project, including the dummy-app stack (ports 8000-8003, 8090, ...) and the F1-F4 services, which call Groq. Do not run it while a separate dummy-app demo is live.
+WARNING: this command starts the review services, reset controller and what they depend on (`memory-init`). A plain `docker compose up` in the root starts the whole `observa` project, including the dummy-app stack (ports 8000-8003, 8090, ...) and the F1-F4 services, which call Groq. Do not run it while a separate dummy-app demo is live.
 
 Known issues and host notes:
 
@@ -119,9 +122,19 @@ python -c "import hashlib, sys; print(hashlib.sha256(sys.argv[1].encode()).hexdi
 ```
 
 - **`viewer`** can read reports.
-- **`reviewer`** can also approve or request changes.
+- **`reviewer`** can also approve or request changes. In the root integrated demo, a reviewer sees **Reset** in the fixed top navigation; a viewer does not.
 
 API clients send `Authorization: Bearer <token>`. The dashboard signs you in with the same token and keeps a signed, HttpOnly session cookie. Every form also carries a CSRF token. Without a `reviewers.json` file, reads stay open on localhost and nobody can decide.
+
+### Reset the integrated demo from the dashboard
+
+The **Reset** button appears in the fixed top navigation throughout the report dashboard when signed in with a reviewer token and running the root integrated Compose stack with `reset-control`. It is not available in the standalone review demo. The form asks for the same reviewer's token again and the exact phrase `RESET ALL DEMO DATA`; opening the dialog does not erase anything. Once submitted, a progress page follows the stop, clear and restart stages. Do not submit a reset while you need any existing demo data.
+
+This reset removes F1 incident state and reports, F2/F3/F4 run files, F6/F7 reports and decisions, F5 approved memory, checkout PostgreSQL data, saved Prometheus/Loki telemetry and generated ground-truth files. It restarts the integrated project with empty data. It keeps source code, `.env` files, API keys and reviewer tokens. All holders of a reviewer token can reset the shared demo; if they use the same token, the service treats them as the same reviewer identity.
+
+The reset restarts existing containers, so old `docker compose logs` entries and Docker image caches can remain. They are not used to rebuild incident reports or memory.
+
+`reset-control` needs Docker socket access to coordinate the containers. Use this feature only in a trusted local demo environment; the service has no host port. The web service itself does not mount the Docker socket. Restarting with `docker compose down` keeps saved data; `down -v` removes named volumes but does not clear bind-mounted incident reports, run files or F5 memory.
 
 ### F5 memory adapter (read-only service identity)
 

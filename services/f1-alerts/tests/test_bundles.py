@@ -10,7 +10,7 @@ from observa_alerts.config import settings
 from observa_alerts.demo import snapshot
 from observa_alerts.engine import Engine
 from observa_alerts import report
-from observa_alerts.evidence import read_evidence, load_manifest
+from observa_alerts.evidence import read_evidence, load_manifest, verified_rows
 from observa_alerts.repack import repack
 
 
@@ -93,6 +93,7 @@ class BundleTests(unittest.TestCase):
             self.assertGreater(page['next_cursor'], cursor)
             cursor = page['next_cursor']
         self.assertEqual(records, changed['evidence']['logs'])
+        self.assertEqual(verified_rows(*load_manifest(self.reports, b['id'], b['snapshot_id']), 'logs'), records)
         changed['evidence']['logs'] = [{'message': 'x' * 3000}]
         b = report.export([changed], self.reports)[0]
         page = self.read('logs', b, max_bytes=1500)
@@ -111,6 +112,8 @@ class BundleTests(unittest.TestCase):
         target.write_text('{}\n')
         with self.assertRaisesRegex(ValueError, 'checksum'):
             self.read('logs')
+        with self.assertRaisesRegex(ValueError, 'checksum'):
+            verified_rows(folder, manifest, 'logs')
 
     def test_manifest_cannot_reference_outside_incident(self):
         folder, manifest = load_manifest(self.reports, self.bundle['id'], self.bundle['snapshot_id'])

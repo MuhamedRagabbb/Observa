@@ -28,17 +28,18 @@ from collections.abc import Callable
 from .f2_adapter import findings_from_investigation
 from .validation import MemoryOperationError, require, strings, text
 
-MAX_RECOMMENDATIONS_PER_ITEM = 2
+MAX_CAUSE_CHARS = 320
 
 
 def format_for_prompt(item):
-    """One line per historical match, labelled as approved history and never as current evidence."""
+    """Give F3 brief approved context; F4 retrieves full past recommendations itself."""
     cause = item["final_root_cause"]["description"] if item["final_root_cause"] else "no leading cause was established"
-    recs = "; ".join(r["action"] for r in item["accepted_recommendations"][:MAX_RECOMMENDATIONS_PER_ITEM]) or "none"
+    if len(cause) > MAX_CAUSE_CHARS:
+        cause = cause[:MAX_CAUSE_CHARS - 1].rstrip() + "…"
     basis = item["relevance_basis"]
     return (f"[HISTORICAL, human-approved] {item['source_incident_id']} report {item['approved_report_id']} "
-            f"v{item['approved_version']} (approved {item['approved_at']}). Past conclusion: {cause} "
-            f"Past recommendations (outcome unknown): {recs}. Matched on services "
+            f"v{item['approved_version']} (approved {item['approved_at']}). Past conclusion: {cause}. "
+            f"Matched on services "
             f"{basis['matched_services'] or 'none'} and terms {basis['matched_terms']}. "
             "Context only: not evidence for the current incident.")
 

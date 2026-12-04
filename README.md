@@ -140,6 +140,8 @@ docker compose -f compose.yaml down
 
 This stops the containers and keeps the named volumes and incident files. `down -v` also deletes the named volumes, including review decisions and the checkout database.
 
+For a complete fresh demo, sign in to the integrated report dashboard at `http://127.0.0.1:8095/ui` with a reviewer token and choose **Reset** in the fixed top navigation. Re-enter your token and type `RESET ALL DEMO DATA` to confirm. The button clears incidents, reports, reviews, F5 memory, demo app data and saved telemetry, then restarts the services. It keeps the code, `.env` files and tokens. A viewer-only token cannot reset. The local `reset-control` service needs Docker socket access and is not part of the standalone review demo. Unlike `down -v`, the button also clears bind-mounted reports, run files and F5 memory.
+
 ## Feature explanations
 
 Start with these short English guides for each feature. The component READMEs contain implementation and standalone-run details.

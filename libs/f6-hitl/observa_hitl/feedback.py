@@ -75,8 +75,30 @@ def follow_up_for(intent: FeedbackIntent, report: ReportContent, *, request_id: 
         objective = f"{change.action} {change.target}: {change.reason}"
         objectives.append(objective)
         evidence |= _evidence_for(change.target, report)
-        for signal in _signals_for(change.target, report):
+        signals = _signals_for(change.target, report)
+        for signal in signals:
             by_signal[signal].append(objective)
+            # A reviewer may name a finding ID rather than repeat the missing
+            # measurement. Carry the report's concrete evidence request into F2.
+            named_findings = [f for f in getattr(report.findings, signal).findings
+                              if f.finding_id == change.target]
+            named_target = change.target == signal or bool(named_findings)
+            if change.action == "reinvestigate" and named_target:
+                added = 0
+                for gap in report.missing_evidence:
+                    required = gap.required.strip()
+                    if named_findings and not any(
+                            f.service.casefold() in f"{required} {gap.reason}".casefold()
+                            for f in named_findings):
+                        continue
+                    if (gap.requested_from == signal and gap.status == "unavailable"
+                            and required and not required.casefold().startswith("reinvestigate ")):
+                        question = f"{required}: {gap.reason}"
+                        if question not in by_signal[signal]:
+                            by_signal[signal].append(question)
+                            added += 1
+                            if added == 3:
+                                break
     return FollowUpRequest(
         request_id=request_id, incident_id=intent.incident_id, origin="human_feedback",
         target_agents=[s for s in SIGNALS if by_signal[s]], objectives=objectives,

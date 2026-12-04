@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     F5_MEMORY_DB: str = "/memory/incident-memory-v3.sqlite3"
     REVIEW_SERVICE_URL: str = "http://127.0.0.1:8095"
     F5_VIEWER_TOKEN: str | None = None
+    RESET_CONTROL_URL: str | None = None
     # Re-investigation: "fixture" (answers from the fixture bundles) or "f2" (the real F2 -> F3 -> F4,
     # reading F1 incidents from F1_REPORTS_DIR and run folders from F3_RUNS_DIR).
     REINVESTIGATOR: Literal["fixture", "f2"] = "fixture"

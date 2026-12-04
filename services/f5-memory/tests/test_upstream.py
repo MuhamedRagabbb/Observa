@@ -179,6 +179,8 @@ class F3AdapterTests(MemoryCase):
         self.assertIn("INC-202", history[0])
         self.assertTrue(history[0].startswith("[HISTORICAL, human-approved]"))
         self.assertIn("not evidence for the current incident", history[0])
+        self.assertNotIn("Past recommendations", history[0])
+        self.assertLess(len(history[0]), 900)
         self.assertEqual(lookup.last_result["status"], "ok")
 
     def test_foreign_investigation_is_rejected_before_search(self):

@@ -55,10 +55,12 @@ def exact_version(report_id: str, version: int, request: Request, conn: Connecti
 
 
 @router.get("/{report_id}/versions/{version}/report.md", response_class=PlainTextResponse)
-def markdown(report_id: str, version: int, conn: Connection = Depends(connection)) -> PlainTextResponse:
+def markdown(report_id: str, version: int, request: Request,
+             conn: Connection = Depends(connection)) -> PlainTextResponse:
     stored = reports.get(conn, report_id, version)
+    status = report_version(conn, stored.record, request.app.state.status_reader).review_status
     return PlainTextResponse(
-        render_markdown(stored.content, stored.record),
+        render_markdown(stored.content, stored.record, status),
         media_type="text/markdown",
         headers={"Content-Disposition": f'attachment; filename="{report_id}-v{version}.md"'},
     )

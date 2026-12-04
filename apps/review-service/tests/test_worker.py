@@ -116,6 +116,84 @@ def _request_changes(engine, tmp_path, record, feedback, key):
         feedback=feedback))
 
 
+def test_terminal_reinvestigation_error_closes_review_cycle(engine, publish, tmp_path):
+    from observa_hitl.interpreter import FakeInterpreter
+    from observa_hitl.outbox import INTERPRET_EVENT, REINVESTIGATION_EVENT
+    from observa_review_service.worker import build_relays
+
+    class FailingReinvestigator:
+        def request(self, follow_up, intent):
+            raise ConnectionError("provider rate limit")
+
+    record = publish("db_exhaustion")
+    _request_changes(engine, tmp_path, record, "Re-check the metrics for orders-service.", "terminal-failure")
+    settings = Settings(REINVESTIGATOR="f2", REINVESTIGATION_MAX_ATTEMPTS=1)
+    fast, slow = build_relays(settings, engine, interpreter=FakeInterpreter(),
+                             reinvestigator=FailingReinvestigator(),
+                             events=frozenset({INTERPRET_EVENT, REINVESTIGATION_EVENT}))
+    assert fast.run_once() == 1 and slow.run_once() == 1
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT state FROM review_cycles")).scalar_one() == "revision_failed"
+        assert conn.execute(text("SELECT status FROM outbox_events WHERE event_type=:t"),
+                            {"t": REINVESTIGATION_EVENT}).scalar_one() == "failed"
+        status, error = conn.execute(text("SELECT status,last_error FROM reinvestigations")).one()
+        assert status == "failed" and "provider rate limit" in error
+
+
+def test_reconcile_old_terminal_reinvestigation_error(engine, publish, tmp_path):
+    from observa_hitl.feedback import reinvestigation_handler
+    from observa_hitl.interpreter import FakeInterpreter
+    from observa_hitl.outbox import INTERPRET_EVENT, REINVESTIGATION_EVENT, Relay
+    from observa_review_service.worker import build_relays, reconcile_failed_reinvestigations
+
+    class FailingReinvestigator:
+        def request(self, follow_up, intent):
+            raise ConnectionError("old Groq limit")
+
+    record = publish("db_exhaustion")
+    _request_changes(engine, tmp_path, record, "Re-check the metrics for orders-service.", "old-failure")
+    [fast, _] = build_relays(Settings(REINVESTIGATOR="f2"), engine, interpreter=FakeInterpreter(),
+                            reinvestigator=object(),
+                            events=frozenset({INTERPRET_EVENT, REINVESTIGATION_EVENT}))
+    assert fast.run_once() == 1
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT state FROM review_cycles")).scalar_one() == "reinvestigating"
+        assert conn.execute(text("SELECT count(*) FROM outbox_events WHERE event_type=:t"),
+                            {"t": REINVESTIGATION_EVENT}).scalar_one() == 1
+    assert Relay(engine, {REINVESTIGATION_EVENT: reinvestigation_handler(
+        engine, FailingReinvestigator())}, max_attempts=1).run_once() == 1
+    assert reconcile_failed_reinvestigations(engine) == 1
+    assert reconcile_failed_reinvestigations(engine) == 0
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT state FROM review_cycles")).scalar_one() == "revision_failed"
+        assert "old Groq limit" in conn.execute(text("SELECT last_error FROM reinvestigations")).scalar_one()
+
+
+def test_reconcile_skips_old_failure_after_cycle_moved(engine, publish, tmp_path):
+    from observa_hitl.feedback import reinvestigation_handler
+    from observa_hitl.interpreter import FakeInterpreter
+    from observa_hitl.outbox import INTERPRET_EVENT, REINVESTIGATION_EVENT, Relay
+    from observa_review_service.worker import build_relays, reconcile_failed_reinvestigations
+
+    class FailingReinvestigator:
+        def request(self, follow_up, intent):
+            raise ConnectionError("old failure")
+
+    record = publish("db_exhaustion")
+    _request_changes(engine, tmp_path, record, "Re-check the metrics for orders-service.", "moved-failure")
+    [fast, _] = build_relays(Settings(REINVESTIGATOR="f2"), engine, interpreter=FakeInterpreter(),
+                            reinvestigator=object(),
+                            events=frozenset({INTERPRET_EVENT, REINVESTIGATION_EVENT}))
+    assert fast.run_once() == 1
+    assert Relay(engine, {REINVESTIGATION_EVENT: reinvestigation_handler(
+        engine, FailingReinvestigator())}, max_attempts=1).run_once() == 1
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE review_cycles SET state='superseded'"))
+    assert reconcile_failed_reinvestigations(engine) == 0
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT state FROM review_cycles")).scalar_one() == "superseded"
+
+
 def test_worker_closes_the_loop_with_the_mock_f2(db_url, engine, publish, tmp_path, capsys):
     """Mock F2 answers from the fixture bundles: a revised bundle for the incident -> vN+1 for review;
     none -> the revision fails visibly and vN stays current."""

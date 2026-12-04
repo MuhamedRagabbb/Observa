@@ -10,7 +10,8 @@ import re
 from datetime import datetime
 
 from .content import CauseItem, ReportContent
-from .service import VersionRecord
+from .highlights import report_highlights
+from .service import ReviewStatus, VersionRecord
 
 SIGNALS = ("logs", "metrics", "traces")
 REFERENCE_LABEL = {"valid": "Resolved", "invalid": "⚠ Invalid reference", "unresolved": "⚠ Unresolved reference"}
@@ -43,18 +44,40 @@ def _cause(cause: CauseItem, label: str) -> list[str]:
     return lines + [""]
 
 
-def render_markdown(content: ReportContent, record: VersionRecord) -> str:
+def render_markdown(content: ReportContent, record: VersionRecord,
+                    review_status: ReviewStatus = "pending_review") -> str:
     o = content.overview
+    highlights = report_highlights(content)
+    status_label = {"pending_review": "draft, pending human review", "changes_requested": "changes requested",
+                    "approved": "approved"}[review_status]
+    notice = content.draft_notice if review_status == "pending_review" else f"Review status: {status_label}."
     out = [f"# Incident report · {o.incident_id}", "",
-           f"Version {record.version} · draft, pending human review · `{record.report_id}` · "
-           f"content `{record.content_ref}`", "", f"> {content.draft_notice}", "",
+           f"Version {record.version} · {status_label} · `{record.report_id}` · "
+           f"content `{record.content_ref}`", "", f"> {notice}", "",
            "## Overview", "",
            f"- Title: {_t(o.title)}",
            f"- Start: `{_ts(o.start_time)}` · End: `{_ts(o.end_time)}`",
            f"- Affected services: {_t(', '.join(o.affected_services)) or 'none recorded'}",
            f"- Severity: {o.severity or 'not provided'}", "",
            "## Executive summary", "", _t(content.executive_summary), "",
-           "## Grouped alerts", ""]
+           "## Incident snapshot", "",
+           f"- Recorded duration: {highlights.duration or 'not available while ongoing'}",
+           f"- Incident state: {highlights.incident_state}",
+           f"- Recorded scope: {len(o.affected_services)} affected service(s)",
+           f"- Alerts: {highlights.recorded_alerts} recorded of {highlights.grouped_alerts} grouped by F1"]
+    if highlights.first_action:
+        action = highlights.first_action
+        out += [f"- First ranked action: {_t(action.action)} ({action.action_type}; validation {action.validation})"]
+    else:
+        out += ["- First ranked action: none recorded"]
+    out += ["", "## Cited observations", ""]
+    for signal in highlights.signals:
+        if signal.finding:
+            refs = "; ".join(f"`{eid}`" for eid in signal.evidence_ids)
+            out += [f"- **{signal.name}** ({signal.status}): {_t(signal.finding.claim)} · {refs}"]
+        else:
+            out += [f"- **{signal.name}** ({signal.status}): No supported observation cited."]
+    out += ["", "## Grouped alerts", ""]
     out += [f"- **{a.signal_type}** · {_t(a.service)} · {a.severity} · `{_ts(a.timestamp)}` · {_t(a.description)}"
             for a in content.alerts.items] or ["- No alert records were supplied."]
     out += [f"- `{alert_id}`: alert record not supplied" for alert_id in content.alerts.missing_alert_ids]
@@ -94,6 +117,7 @@ def render_markdown(content: ReportContent, record: VersionRecord) -> str:
         rank = f"{item.rank}." if item.rank else "-"
         out.append(f"{rank} {_t(item.action)} · {item.action_type} · validation {item.validation}")
         out.append(f"   - Rationale: {_t(item.rationale)}")
+        out.append(f"   - Evidence: {_links(item.evidence_links)}")
         if item.risk_or_caveat:
             out.append(f"   - Caveat: {_t(item.risk_or_caveat)}")
     out += ["", "## Evidence register", "", "| Evidence | Signal | Services | Reference | Assessments |",

@@ -4,11 +4,14 @@ Every template value is autoescaped. Narrative text goes through markdown-it wit
 HTML disabled, so upstream (LLM-written) claims can format text but never inject markup.
 """
 import uuid
+import json
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Iterator
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader
 from markdown_it import MarkdownIt
@@ -16,10 +19,14 @@ from markupsafe import Markup
 from sqlalchemy import Connection
 
 from observa_reports.errors import ReportError
+from observa_reports.highlights import report_highlights
 from observa_reports.service import ReportService
 
 from ..views import monitoring_only, report_version
 from . import session
+from .activity import activity_for
+from .initial import initial_content
+from .progress import incident_doc, initial_progress_for, pending_incidents, progress_for, revision_progress_for
 
 router = APIRouter(include_in_schema=False)
 reports = ReportService()
@@ -57,7 +64,8 @@ def root() -> RedirectResponse:
 def _page_context(request: Request, viewer) -> dict:
     data = session.session_data(request) if viewer is not None else None
     return {"viewer": viewer, "csrf_token": (data or {}).get("csrf"),
-            "sign_in_configured": request.app.state.reviewers is not None}
+            "sign_in_configured": request.app.state.reviewers is not None,
+            "can_reset": bool(viewer and viewer.can_review and request.app.state.settings.RESET_CONTROL_URL)}
 
 
 def _safe_next(target: str | None) -> str:
@@ -97,13 +105,110 @@ def logout(request: Request, csrf_token: str | None = Form(None)):
 @router.get("/ui", response_class=HTMLResponse)
 def index(request: Request, conn: Connection = Depends(connection), viewer=Depends(session.ui_viewer)):
     cards = []
+    reported_ids = set()
     for record in reports.catalog(conn):
         stored = reports.get(conn, record.report_id, record.version)
         if monitoring_only(stored.content):
             continue
+        reported_ids.add(stored.content.overview.incident_id)
         cards.append({"version": report_version(conn, record, request.app.state.status_reader),
                       "content": stored.content})
-    return templates.TemplateResponse(request, "index.html.j2", {"cards": cards, **_page_context(request, viewer)})
+    settings = request.app.state.settings
+    pending = pending_incidents(Path(settings.F1_REPORTS_DIR), Path(settings.F3_RUNS_DIR), reported_ids)
+    for item in pending:
+        item["activity"] = activity_for(item["doc"], Path(settings.F3_RUNS_DIR))
+        item["initial_progress"] = initial_progress_for(item["doc"], Path(settings.F3_RUNS_DIR))
+    return templates.TemplateResponse(request, "index.html.j2", {
+        "cards": cards, "pending": pending,
+        **_page_context(request, viewer)})
+
+
+def _reset_request(request: Request, path: str, method: str = "GET") -> dict:
+    settings = request.app.state.settings
+    if not settings.RESET_CONTROL_URL or not settings.SERVICE_TOKEN:
+        raise HTTPException(503, "Demo reset is not configured")
+    url = settings.RESET_CONTROL_URL.rstrip("/") + path
+    outbound = urllib.request.Request(url, method=method,
+                                      headers={"X-Reset-Service-Token": settings.SERVICE_TOKEN})
+    try:
+        with urllib.request.urlopen(outbound, timeout=5) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as exc:
+        raise HTTPException(exc.code, "Demo reset controller rejected the request") from exc
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise HTTPException(503, "Demo reset controller is unavailable") from exc
+
+
+@router.post("/ui/reset")
+def reset_demo(request: Request, csrf_token: str = Form(""), reviewer_token: str = Form(""),
+               confirmation: str = Form(""), viewer=Depends(session.ui_viewer)):
+    if viewer is None or not viewer.can_review:
+        raise HTTPException(403, "Reviewer access is required")
+    session.verify_csrf(request, csrf_token)
+    if confirmation != "RESET ALL DEMO DATA":
+        raise HTTPException(400, "Type RESET ALL DEMO DATA to confirm")
+    identity = request.app.state.reviewers.authenticate(reviewer_token)
+    if identity is None or identity.reviewer_id != viewer.reviewer_id or not identity.can_review:
+        raise HTTPException(403, "Re-enter your own reviewer token")
+    _reset_request(request, "/reset", "POST")
+    return RedirectResponse("/ui/resetting", status_code=303)
+
+
+@router.get("/ui/resetting", response_class=HTMLResponse)
+def resetting(request: Request, viewer=Depends(session.ui_viewer)):
+    if viewer is None or not viewer.can_review:
+        raise HTTPException(403, "Reviewer access is required")
+    return templates.TemplateResponse(request, "resetting.html.j2", _page_context(request, viewer))
+
+
+@router.get("/ui/reset/status")
+def reset_status(request: Request, viewer=Depends(session.ui_viewer)):
+    if viewer is None or not viewer.can_review:
+        raise HTTPException(403, "Reviewer access is required")
+    try:
+        return JSONResponse(_reset_request(request, "/status"))
+    except HTTPException as exc:
+        if exc.status_code == 503:
+            return JSONResponse({"phase": "reconnecting", "error": None})
+        raise
+
+
+@router.get("/ui/incidents/{incident_id}/initial", response_class=HTMLResponse)
+def initial_report(incident_id: str, request: Request, conn: Connection = Depends(connection),
+                   viewer=Depends(session.ui_viewer)):
+    settings = request.app.state.settings
+    doc = incident_doc(Path(settings.F1_REPORTS_DIR), incident_id)
+    if doc is None:
+        raise HTTPException(404, "Incident not found")
+    content = initial_content(Path(settings.F1_REPORTS_DIR), Path(settings.F3_RUNS_DIR), incident_id)
+    if content is None:
+        raise HTTPException(404, "Initial report is still being prepared")
+    final_id = next((record.report_id for record in reports.catalog(conn)
+                     if reports.get(conn, record.report_id, record.version).content.overview.incident_id == incident_id), None)
+    return templates.TemplateResponse(request, "initial_report.html.j2", {
+        "incident": doc, "content": content, "final_id": final_id,
+        "initial_progress": initial_progress_for(doc, Path(settings.F3_RUNS_DIR)),
+        "progress": progress_for(doc, Path(settings.F3_RUNS_DIR), published=final_id is not None),
+        "activity": activity_for(doc, Path(settings.F3_RUNS_DIR), published=final_id is not None),
+        **_page_context(request, viewer)})
+
+
+@router.get("/ui/incidents/{incident_id}", response_class=HTMLResponse)
+def incident_progress(incident_id: str, request: Request, conn: Connection = Depends(connection),
+                      viewer=Depends(session.ui_viewer)):
+    settings = request.app.state.settings
+    doc = incident_doc(Path(settings.F1_REPORTS_DIR), incident_id)
+    if doc is None:
+        raise HTTPException(404, "Incident not found")
+    for record in reports.catalog(conn):
+        if reports.get(conn, record.report_id, record.version).content.overview.incident_id == incident_id:
+            return RedirectResponse(f"/ui/reports/{record.report_id}", status_code=303)
+    return templates.TemplateResponse(request, "incident_progress.html.j2", {
+        "incident": doc, "progress": progress_for(doc, Path(settings.F3_RUNS_DIR)),
+        "initial_progress": initial_progress_for(doc, Path(settings.F3_RUNS_DIR)),
+        "initial_available": initial_content(Path(settings.F1_REPORTS_DIR), Path(settings.F3_RUNS_DIR), incident_id) is not None,
+        "activity": activity_for(doc, Path(settings.F3_RUNS_DIR)),
+        **_page_context(request, viewer)})
 
 
 @router.get("/ui/reports/{report_id}", response_class=HTMLResponse)
@@ -148,8 +253,22 @@ def _report_page(request: Request, conn: Connection, report_id: str, version: in
     else:
         cycle, decisions = None, []
         open_for_decision = can_request = this.review_status == "pending_review"
+    settings = request.app.state.settings
+    incident_id = stored.content.overview.incident_id
+    source_doc = incident_doc(Path(settings.F1_REPORTS_DIR), incident_id) or {"id": incident_id, "status": "resolved"}
+    initial_available = initial_content(Path(settings.F1_REPORTS_DIR), Path(settings.F3_RUNS_DIR), incident_id) is not None
+    revision_progress = revision_progress_for(cycle, decisions, is_current=this.version == current,
+                                              delivery_failure=delivery_failure)
     return templates.TemplateResponse(request, "report.html.j2", {
         "content": stored.content, "record": stored.record, "this": this, "history": history,
+        "highlights": report_highlights(stored.content),
+        "progress": progress_for({"id": stored.content.overview.incident_id},
+                                 Path(request.app.state.settings.F3_RUNS_DIR), published=True),
+        "activity": activity_for(source_doc, Path(settings.F3_RUNS_DIR),
+                                 published=True, published_at=stored.record.created_at),
+        "initial_progress": initial_progress_for(source_doc, Path(settings.F3_RUNS_DIR)),
+        "initial_available": initial_available,
+        "revision_progress": revision_progress,
         "is_current": this.version == current, "current_version": current,
         "can_review": this.version == current and open_for_decision,
         "can_request_changes": this.version == current and can_request,

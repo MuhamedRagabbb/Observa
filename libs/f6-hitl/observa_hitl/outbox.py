@@ -16,6 +16,8 @@ Receivers must be idempotent (F5 on decision_id), because a crash between delive
 acknowledgement redelivers.
 """
 import json
+import math
+import re
 from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 
@@ -32,6 +34,7 @@ EVENT_TYPES = (MEMORY_EVENT, INTERPRET_EVENT, REINVESTIGATION_EVENT)
 
 DbStep = Callable[[Connection], None]
 Handler = Callable[[dict], DbStep | None]
+TerminalFailure = Callable[[Connection, dict, str], None]
 
 
 def _now() -> datetime:
@@ -40,6 +43,20 @@ def _now() -> datetime:
 
 def backoff_seconds(attempts: int) -> int:
     return min(300, 5 * 2 ** attempts)
+
+
+def provider_wait_seconds(error: str) -> int | None:
+    if not re.search(r"\b(?:HTTP|Error code:)\s*429\b", error, re.I):
+        return None
+    match = re.search(r"Please try again in\s+(?:(\d+)h)?(?:(\d+)m)?(\d+(?:\.\d+)?)s", error, re.I)
+    if not match:
+        milliseconds = re.search(r"Please try again in\s+(\d+(?:\.\d+)?)ms\b", error, re.I)
+        if milliseconds:
+            return max(5, math.ceil(float(milliseconds.group(1)) / 1000) + 5)
+        return None
+    hours, minutes, seconds = match.groups()
+    return max(5, min(86400, math.ceil(int(hours or 0) * 3600 + int(minutes or 0) * 60 +
+                                       float(seconds)) + 5))
 
 
 def _insert_ignore(conn: Connection, table, values: dict) -> None:
@@ -91,7 +108,8 @@ class _StaleClaim(Exception):
 class Relay:
     def __init__(self, engine: Engine, handlers: dict[str, Handler], *, max_attempts: int = 8,
                  clock: Callable[[], datetime] = _now, lease_seconds: int = 60, batch: int = 20,
-                 event_types: frozenset[str] | None = None):
+                 event_types: frozenset[str] | None = None,
+                 on_terminal_failure: TerminalFailure | None = None):
         unknown = set(handlers) - set(EVENT_TYPES)
         if unknown:
             raise ValueError(f"handlers for unknown event types: {sorted(unknown)}")
@@ -102,6 +120,7 @@ class Relay:
         self._event_types = set(self._handlers) if event_types is None else set(event_types)
         self._max_attempts, self._clock = max_attempts, clock
         self._lease, self._batch = timedelta(seconds=lease_seconds), batch
+        self._on_terminal_failure = on_terminal_failure
 
     def run_once(self) -> int:
         """Claim due events this relay has handlers for and try each once. Returns how many it tried."""
@@ -155,14 +174,20 @@ class Relay:
 
     def _record_failure(self, event: dict, error: str, terminal: bool = False) -> None:
         attempt = event["attempt"]
-        terminal = terminal or attempt >= self._max_attempts
+        wait = provider_wait_seconds(error) if not terminal else None
+        terminal = terminal or (wait is None and attempt >= self._max_attempts)
         values = {"last_error": error, "claimed_until": None}
         if terminal:
             values["status"] = "failed"
         else:
-            values["next_attempt_at"] = iso(self._clock() + timedelta(seconds=backoff_seconds(attempt)))
+            values["next_attempt_at"] = iso(self._clock() + timedelta(
+                seconds=wait if wait is not None else backoff_seconds(attempt)))
+            if wait is not None:
+                values["attempts"] = attempt - 1
         with self._engine.begin() as conn:
-            conn.execute(update(outbox_events).where(self._mine(event)).values(**values))
+            changed = conn.execute(update(outbox_events).where(self._mine(event)).values(**values))
+            if terminal and changed.rowcount == 1 and self._on_terminal_failure is not None:
+                self._on_terminal_failure(conn, event["payload"], error)
 
 
 def memory_handler(sink: MemorySink) -> Handler:

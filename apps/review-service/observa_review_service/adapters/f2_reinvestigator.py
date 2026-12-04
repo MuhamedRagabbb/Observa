@@ -1,5 +1,5 @@
-"""The real F2 behind F6's Reinvestigator port: a human change request runs F2's follow-up, then one
-F3 pass and F4, and the result becomes vN+1 for review.
+"""The real F2 behind F6's Reinvestigator port: a human change request runs F2, bounded F3
+follow-ups, then F4, and the result becomes vN+1 for review.
 
 The work is synchronous inside the outbox delivery (the reinvestigation relay holds a long lease).
 Each stage is checkpointed under <run folder>/f6/<request_id>/ (f2.json, f3.json, f3.state.json,
@@ -70,8 +70,7 @@ def make_orchestrator_like(reports_dir: Path, evidence_dir: Path | None = None, 
 
 def correlate_once(reports_dir: Path, updated: InvestigationResult, ctx: RunContext,
                    others: list[InvestigationResult]) -> tuple[dict, dict]:
-    """One F3 pass over the revised investigation, built as services/f3-correlation/correlation_agent/docker/run.py builds it.
-    An F3 follow_up_request from this pass is not executed here; it stays visible in the report."""
+    """One F3 pass over the revised investigation, as the normal F3 worker builds it."""
     from correlation_agent import correlate
     from correlation_agent.agent.contract import to_contract_result
     from correlation_agent.agent.history import load_history
@@ -126,7 +125,7 @@ class RevisionPipeline(Protocol):
 
 
 class AgentsPipeline:
-    """Production pipeline: the real F2 Orchestrator, one F3 pass, F4. Every stage is checkpointed."""
+    """Production pipeline: F2, bounded F3 requests to F2, then F4. Every stage is checkpointed."""
 
     def __init__(self, reports_dir: Path, *, orchestrator_factory=make_orchestrator_like,
                  correlate_stage: CorrelateStage | None = None, use_llm: bool = True,
@@ -140,26 +139,51 @@ class AgentsPipeline:
         checkpoints = Path(checkpoints)
         evidence_dir = ctx.folder / "f2" / "follow-up-evidence"
         updated = self._f2(follow_up, ctx, checkpoints / "f2.json", evidence_dir)
-        public, state = self._f3(updated, ctx, checkpoints)
+        others = _other_investigations(ctx)
+        from observa_investigation.config import InvestigationConfig
+        asked = set()
+        for cycle in range(InvestigationConfig().max_reinvestigations + 1):
+            public, state = self._f3(updated, ctx, checkpoints, others, cycle=cycle)
+            requests = public.get("follow_up_requests") or []
+            if not requests:
+                break
+            request = FollowUpRequest.model_validate(requests[0])
+            signature = tuple(sorted((signal, question.strip().casefold())
+                                     for signal in request.target_agents
+                                     for question in request.signal_objectives.get(signal, request.objectives)))
+            stop = "round_limit" if cycle == InvestigationConfig().max_reinvestigations else (
+                "repeated_request" if signature in asked else None)
+            if stop:
+                public["status"] = "inconclusive"
+                public["follow_up_requests"][0]["status"] = "rejected"
+                state.setdefault("report", {})["follow_up_stop_reason"] = stop
+                if state.get("follow_up_request"):
+                    state["follow_up_request"]["status"] = "rejected"
+                break
+            asked.add(signature)
+            request.source_run_id = updated.run_id
+            updated = self._f2(request, ctx, checkpoints / f"f2.{cycle + 1}.json", evidence_dir,
+                               prior=updated, reinvestigation_count=cycle)
         recommendation = self._f4(public, state, ctx, checkpoints / "f4.json", evidence_dir)
         bundles = RunBundles(self.reports_dir, ctx.folder.parent)
         try:
-            return bundles.inputs_from(ctx.incident_doc, updated, public, recommendation)
+            return bundles.inputs_from(ctx.incident_doc, updated, public, recommendation,
+                                       impact=others[0] if others else None)
         except ValueError as exc:
             # Deliberate second refusal path: inputs_from is pure over data already read (no I/O), so
             # its pydantic ValidationError (or F1 mapping ValueError) repeats on every retry.
             raise RevisionRejected(str(exc)) from exc
 
-    def _f2(self, follow_up: FollowUpRequest, ctx: RunContext, path: Path, evidence_dir: Path) -> InvestigationResult:
+    def _f2(self, follow_up: FollowUpRequest, ctx: RunContext, path: Path, evidence_dir: Path,
+            *, prior: InvestigationResult | None = None, reinvestigation_count: int = 0) -> InvestigationResult:
         if not path.is_file():
             orchestrator = self._orchestrator_factory(self.reports_dir, evidence_dir, use_llm=self._use_llm)
-            # reinvestigation_count=0 on purpose: F2's max_reinvestigations bounds F3's own follow-up
-            # loop. Human rounds are bounded separately by F6's MAX_REVIEW_CYCLES (the review gate),
-            # and each human request is a fresh round for F2. Request and prior are copied: F2 mutates them.
+            # Each human request starts a fresh bounded F3 follow-up loop. Copy the prior: F2 mutates it.
             request = FollowUpRequest.model_validate(follow_up.model_dump())
             try:
-                updated = orchestrator.follow_up(request, ctx.incident_doc, ctx.prior.model_copy(deep=True),
-                                                 reinvestigation_count=0)
+                updated = orchestrator.follow_up(request, ctx.incident_doc,
+                                                 (prior or ctx.prior).model_copy(deep=True),
+                                                 reinvestigation_count=reinvestigation_count)
             except ValueError as exc:
                 if request.status == "rejected":  # F2 marks the request before each real refusal
                     raise F2Refused(str(exc)) from exc
@@ -168,14 +192,16 @@ class AgentsPipeline:
         # Re-read: with two workers racing, the checkpoint on disk (last writer) is the single source.
         return InvestigationResult.model_validate(_read(path))
 
-    def _f3(self, updated: InvestigationResult, ctx: RunContext, checkpoints: Path) -> tuple[dict, dict]:
+    def _f3(self, updated: InvestigationResult, ctx: RunContext, checkpoints: Path,
+            others: list[InvestigationResult], *, cycle: int = 0) -> tuple[dict, dict]:
         """f3.json = {"f2_run_id", "correlation"}: reused only when built from the checkpointed F2 run."""
-        public_path, state_path = checkpoints / "f3.json", checkpoints / "f3.state.json"
+        suffix = f".{cycle}" if cycle else ""
+        public_path, state_path = checkpoints / f"f3{suffix}.json", checkpoints / f"f3{suffix}.state.json"
         if public_path.is_file() and state_path.is_file():
             saved = _read(public_path)
             if saved.get("f2_run_id") == updated.run_id:
                 return saved["correlation"], _read(state_path)
-        public, state = self._correlate(self.reports_dir, updated, ctx, _other_investigations(ctx))
+        public, state = self._correlate(self.reports_dir, updated, ctx, others)
         _publish(state_path, json.dumps(state, indent=2))
         _publish(public_path, json.dumps({"f2_run_id": updated.run_id, "correlation": public}, indent=2))
         return public, state  # f3.json is written last: its presence means F3 is complete

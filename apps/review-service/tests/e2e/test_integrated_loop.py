@@ -30,7 +30,7 @@ from observa_review_service.worker import build_relay, drain  # noqa: E402
 
 from agent_stubs import ScriptedF3, StubAgent  # noqa: E402
 from review_helpers import SERVICE_TOKEN, sha, write_reviewers  # noqa: E402
-from run_fixtures import OPEN_ID, f2_result, f3_public, f4_result, make_run  # noqa: E402
+from run_fixtures import OPEN_ID, dump, f1_doc, f1_snapshot, f2_result, f3_public, f4_result, make_run, resolved  # noqa: E402
 
 ALICE = {"Authorization": "Bearer alice-token"}
 F5_VIEWER = {"Authorization": "Bearer f5-viewer-token"}
@@ -75,6 +75,11 @@ class Stack:
 @pytest.fixture()
 def stack(engine, tmp_path):
     reports, runs, base = make_run(tmp_path, f2=f2_result(), f3=f3_public(), f4=f4_result())
+    f1_snapshot(reports, resolved(f1_doc("open")), "final-e2e")
+    dump(base / "f3" / ".state" / "correlation.json", {
+        "source_run_id": "inv-1", "report": {"history": {"phase": "final", "snapshot_id": "final-e2e"}}})
+    dump(base / "f3" / "output.json", f3_public())
+    dump(base / "f4" / "output.json", f4_result())
     bundles = RunBundles(reports, runs)
     settings = Settings(SERVICE_TOKEN_SHA256=sha(SERVICE_TOKEN), REVIEWERS_FILE=str(tmp_path / "none.json"),
                         MEMORY_SINK_DIR=str(tmp_path / "memory"), INTERPRETER="fake")

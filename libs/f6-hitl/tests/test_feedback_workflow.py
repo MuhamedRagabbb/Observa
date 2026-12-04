@@ -5,17 +5,43 @@ import pytest
 from sqlalchemy import text
 
 from observa_hitl.contracts import DecisionCommand, feedback_id_for, request_id_for
-from observa_hitl.feedback import interpret_handler
+from observa_hitl.feedback import follow_up_for, interpret_handler
 from observa_hitl.interpreter import FakeInterpreter
 from observa_hitl.interpreter.groq import ProviderUnavailable
 from observa_hitl.outbox import INTERPRET_EVENT, MEMORY_EVENT, REINVESTIGATION_EVENT, Relay, backoff_seconds
 from observa_hitl.projections import review_status
-from observa_investigation.contracts import FeedbackIntent, FollowUpRequest
+from observa_investigation.contracts import FeedbackIntent, FollowUpRequest, RequestedChange
+from observa_reports.content import MissingItem
+from observa_reports.service import ReportService
 from observa_review_service.mocks.memory_sink import FakeMemorySink
 from observa_hitl.outbox import memory_handler
 
 CLEAR = "Re-check the traces for orders-service before blaming payments."
 UNCLEAR = "This does not look right to me."
+
+
+def test_finding_reinvestigation_carries_concrete_missing_measurement(engine, publish):
+    record = publish("db_exhaustion")
+    with engine.connect() as conn:
+        report = ReportService().get(conn, record.report_id).content
+    target = report.findings.metrics.findings[0].finding_id
+    gap = MissingItem(source="F3", required="Active and maximum database pool connections for orders-service",
+                      reason="Check whether the pool reached capacity.", requested_from="metrics",
+                      status="unavailable")
+    unrelated = MissingItem(source="F3", required="Payment provider latency for payments-service",
+                            reason="Check another service.", requested_from="metrics", status="unavailable")
+    report = report.model_copy(update={"missing_evidence": [gap, unrelated]})
+    intent = FeedbackIntent(feedback_id="FB-1", incident_id=record.incident_id,
+                            report_id=record.report_id, report_version=1,
+                            human_feedback="Reinvestigate the missing metrics evidence.",
+                            requested_changes=[RequestedChange(target=target, action="reinvestigate",
+                                                               reason="Resolve the missing evidence")],
+                            agent_status="completed", review_cycle_id="CYCLE-1")
+    follow_up = follow_up_for(intent, report, request_id="REQ-1", source_run_id="RUN-1")
+    assert follow_up.target_agents == ["metrics"]
+    assert any("Active and maximum database pool connections" in q
+               for q in follow_up.signal_objectives["metrics"])
+    assert not any("Payment provider latency" in q for q in follow_up.signal_objectives["metrics"])
 
 
 @pytest.fixture()
