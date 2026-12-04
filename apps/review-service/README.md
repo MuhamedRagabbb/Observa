@@ -122,13 +122,13 @@ python -c "import hashlib, sys; print(hashlib.sha256(sys.argv[1].encode()).hexdi
 ```
 
 - **`viewer`** can read reports.
-- **`reviewer`** can also approve or request changes. In the root integrated demo, a reviewer can use **Reset demo data** on the report index; a viewer cannot.
+- **`reviewer`** can also approve or request changes. In the root integrated demo, a reviewer sees **Reset** in the fixed top navigation; a viewer does not.
 
 API clients send `Authorization: Bearer <token>`. The dashboard signs you in with the same token and keeps a signed, HttpOnly session cookie. Every form also carries a CSRF token. Without a `reviewers.json` file, reads stay open on localhost and nobody can decide.
 
 ### Reset the integrated demo from the dashboard
 
-The **Reset demo data** button appears on `/ui` when signed in with a reviewer token and running the root integrated Compose stack with `reset-control`. It is not available in the standalone review demo. The form asks for the same reviewer's token again and the exact phrase `RESET ALL DEMO DATA`; opening the dialog does not erase anything. Once submitted, a progress page follows the stop, clear and restart stages. Do not submit a reset while you need any existing demo data.
+The **Reset** button appears in the fixed top navigation throughout the report dashboard when signed in with a reviewer token and running the root integrated Compose stack with `reset-control`. It is not available in the standalone review demo. The form asks for the same reviewer's token again and the exact phrase `RESET ALL DEMO DATA`; opening the dialog does not erase anything. Once submitted, a progress page follows the stop, clear and restart stages. Do not submit a reset while you need any existing demo data.
 
 This reset removes F1 incident state and reports, F2/F3/F4 run files, F6/F7 reports and decisions, F5 approved memory, checkout PostgreSQL data, saved Prometheus/Loki telemetry and generated ground-truth files. It restarts the integrated project with empty data. It keeps source code, `.env` files, API keys and reviewer tokens. All holders of a reviewer token can reset the shared demo; if they use the same token, the service treats them as the same reviewer identity.
 

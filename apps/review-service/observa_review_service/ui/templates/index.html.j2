@@ -26,21 +26,6 @@
     {% endfor %}
   </dl>
 </div>
-{% if can_reset %}
-<div class="mt-5 flex justify-end">
-  <button type="button" onclick="document.getElementById('reset-dialog').showModal()" class="rounded-full border border-rose-400/30 bg-rose-950/30 px-4 py-2 text-xs font-medium text-rose-200 hover:border-rose-300/60 hover:bg-rose-900/40">Reset demo data</button>
-</div>
-<dialog id="reset-dialog" class="w-[min(94vw,30rem)] rounded-2xl border border-rose-400/30 bg-slate-950 p-6 text-slate-100 shadow-2xl backdrop:bg-black/75">
-  <form method="post" action="/ui/reset" class="space-y-4">
-    <h2 class="font-serif text-2xl">Reset all demo data?</h2>
-    <p class="text-sm leading-6 text-slate-300">This permanently removes incidents, reports, review decisions, F5 memory, demo app data, and saved telemetry. All services restart with empty data. Sign-in settings and API keys stay in place.</p>
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label class="block text-sm">Your reviewer token<input name="reviewer_token" type="password" autocomplete="off" required class="mt-2 w-full rounded-lg border border-slate-600 bg-slate-900 p-3 text-white"></label>
-    <label class="block text-sm">Type RESET ALL DEMO DATA<input name="confirmation" type="text" autocomplete="off" required pattern="RESET ALL DEMO DATA" class="mt-2 w-full rounded-lg border border-slate-600 bg-slate-900 p-3 text-white"></label>
-    <div class="flex justify-end gap-3"><button type="button" onclick="document.getElementById('reset-dialog').close()" class="rounded-full px-4 py-2 text-slate-300 hover:bg-white/10">Cancel</button><button type="submit" class="rounded-full bg-rose-600 px-4 py-2 font-semibold text-white hover:bg-rose-500">Erase and restart</button></div>
-  </form>
-</dialog>
-{% endif %}
 </header>
 {% if pending %}
 <section class="mb-9" aria-label="Incidents in progress">

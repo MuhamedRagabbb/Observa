@@ -64,7 +64,8 @@ def root() -> RedirectResponse:
 def _page_context(request: Request, viewer) -> dict:
     data = session.session_data(request) if viewer is not None else None
     return {"viewer": viewer, "csrf_token": (data or {}).get("csrf"),
-            "sign_in_configured": request.app.state.reviewers is not None}
+            "sign_in_configured": request.app.state.reviewers is not None,
+            "can_reset": bool(viewer and viewer.can_review and request.app.state.settings.RESET_CONTROL_URL)}
 
 
 def _safe_next(target: str | None) -> str:
@@ -119,7 +120,6 @@ def index(request: Request, conn: Connection = Depends(connection), viewer=Depen
         item["initial_progress"] = initial_progress_for(item["doc"], Path(settings.F3_RUNS_DIR))
     return templates.TemplateResponse(request, "index.html.j2", {
         "cards": cards, "pending": pending,
-        "can_reset": bool(viewer and viewer.can_review and settings.RESET_CONTROL_URL),
         **_page_context(request, viewer)})
 
 

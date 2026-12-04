@@ -38,7 +38,9 @@ def test_reviewer_sees_button_and_must_reenter_own_token(tmp_path, monkeypatch):
     with _client(tmp_path) as client:
         client.post("/ui/login", data={"token": "alice-token"})
         page = client.get("/ui")
-        assert "Reset demo data" in page.text
+        assert 'data-testid="reset-trigger"' in page.text
+        assert 'id="reset-dialog"' in page.text
+        assert 'data-testid="reset-trigger"' in client.get("/ui/resetting").text
         csrf = re.search(r'name="csrf_token" value="([^"]+)"', page.text).group(1)
         payload = {"csrf_token": csrf, "confirmation": "RESET ALL DEMO DATA"}
         assert client.post("/ui/reset", data={**payload, "reviewer_token": "victor-token"}).status_code == 403
@@ -50,5 +52,5 @@ def test_reviewer_sees_button_and_must_reenter_own_token(tmp_path, monkeypatch):
 def test_viewer_cannot_reset(tmp_path):
     with _client(tmp_path) as client:
         client.post("/ui/login", data={"token": "victor-token"})
-        assert "Reset demo data" not in client.get("/ui").text
+        assert 'data-testid="reset-trigger"' not in client.get("/ui").text
         assert client.post("/ui/reset", data={"confirmation": "RESET ALL DEMO DATA"}).status_code == 403
