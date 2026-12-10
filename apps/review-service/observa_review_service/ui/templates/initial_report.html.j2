@@ -116,8 +116,8 @@
     </a>
     {% else %}
     <p data-testid="final-pending" role="status" class="inline-flex min-h-[44px] shrink-0 items-center gap-2.5 self-start rounded-lg border border-white/10 bg-white/[0.04] px-4 py-2.5 font-inter text-[13px] font-medium text-slate-200 shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:self-auto">
-      <span aria-hidden="true" class="relative flex h-2 w-2"><span class="prep-ring absolute inset-0 rounded-full bg-sky-400/80"></span><span class="relative h-2 w-2 rounded-full bg-sky-400/90"></span></span>
-      Final report in preparation<span class="font-mono text-[11px] font-normal text-slate-500">{{ "F7 · Publishing" if progress.active >= 4 else progress.label }}</span>
+      <span aria-hidden="true" class="relative flex h-2 w-2"><span class="{{ '' if progress.failed else 'prep-ring' }} absolute inset-0 rounded-full {{ 'bg-rose-400/20' if progress.failed else 'bg-sky-400/80' }}"></span><span class="relative h-2 w-2 rounded-full {{ 'bg-rose-400' if progress.failed else 'bg-sky-400/90' }}"></span></span>
+      {% if progress.failed %}Final analysis failed{% else %}Final report in preparation<span class="font-mono text-[11px] font-normal text-slate-500">{{ 'F7 · Publishing' if progress.active >= 4 else progress.label }}</span>{% endif %}
     </p>
     {% endif %}
   </div>

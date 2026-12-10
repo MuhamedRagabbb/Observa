@@ -4,18 +4,17 @@
 {% block content %}
 <div class="mx-auto max-w-6xl lg:mt-[12vh]">
   <a href="/ui" class="inline-flex items-center gap-1.5 text-sm text-slate-300 transition-colors hover:text-white">{{ icon("arrow-left", "h-4 w-4") }}All reports</a>
-  {# The analysis is running while this page is open, so the header card is active (.scanning). #}
-  <div class="slab scanning mt-5 rounded-2xl p-6 sm:p-8">
+  <div class="slab {{ '' if progress.failed else 'scanning' }} mt-5 rounded-2xl p-6 sm:p-8">
     <p class="font-mono text-xs text-slate-400">{{ incident.id }}</p>
     <h1 class="mt-3 font-display text-[1.9rem] font-semibold leading-tight tracking-[-0.03em] text-white sm:text-[2.3rem]">{{ incident.summary }}</h1>
-    <p class="mt-4 text-sm text-slate-300">{{ "Incident detected · monitoring is active" if incident.status == "open" else "Incident resolved · preparing the final report" }}</p>
+    <p class="mt-4 text-sm {{ 'text-rose-300' if progress.failed else 'text-slate-300' }}">{{ progress.label if progress.failed else "Incident detected · monitoring is active" if incident.status == "open" else "Incident resolved · preparing the final report" }}</p>
     {% if incident.affected_services %}<p class="mt-2 font-mono text-xs text-slate-400">Affected services: {{ incident.affected_services | join(", ") }}</p>{% endif %}
   </div>
   <div class="mt-6">{% include "_pipeline.html.j2" %}</div>
-  {% if initial_available %}<a data-testid="initial-report-link" href="/ui/incidents/{{ incident.id }}/initial" class="mb-6 inline-flex items-center gap-2 rounded-full bg-slate-100 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-white">Open initial report{{ icon("arrow-right", "h-4 w-4", "2") }}</a>{% else %}<p class="mb-5 text-sm text-slate-400">Initial report is being prepared.</p>{% endif %}
+  {% if initial_available %}<a data-testid="initial-report-link" href="/ui/incidents/{{ incident.id }}/initial" class="mb-6 inline-flex items-center gap-2 rounded-full bg-slate-100 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-white">Open initial report{{ icon("arrow-right", "h-4 w-4", "2") }}</a>{% else %}<p class="mb-5 text-sm {{ 'text-rose-300' if initial_progress.failed else 'text-slate-400' }}">{{ initial_progress.label if initial_progress.failed else 'Initial report is being prepared.' }}</p>{% endif %}
   {# The Analysis pipeline above shows the stages; Live activity below is the event record. #}
   <div class="min-w-0">{% include "_activity.html.j2" %}</div>
-  <p class="text-center text-xs text-slate-500">This page refreshes every 10 seconds while the final report is being prepared.</p>
+  <p class="text-center text-xs text-slate-500">This page refreshes every 10 seconds to check for updates.</p>
 </div>
 <script>setTimeout(() => window.location.reload(), 10000);</script>
 {% endblock %}

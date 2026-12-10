@@ -65,7 +65,7 @@ async def test_real_database_ownership_and_inventory_concurrency():
     password = os.getenv("ORDERS_DB_PASSWORD", "local-orders-only")
     connection = await asyncpg.connect(
         host="localhost",
-        port=int(os.getenv("POSTGRES_PORT", "5432")),
+        port=int(os.getenv("POSTGRES_PORT", "5433")),
         user="orders_app",
         password=password,
         database="orders_db",
@@ -75,7 +75,7 @@ async def test_real_database_ownership_and_inventory_concurrency():
     with pytest.raises(asyncpg.InsufficientPrivilegeError):
         await asyncpg.connect(
             host="localhost",
-            port=int(os.getenv("POSTGRES_PORT", "5432")),
+            port=int(os.getenv("POSTGRES_PORT", "5433")),
             user="orders_app",
             password=password,
             database="inventory_db",

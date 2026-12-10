@@ -62,7 +62,7 @@ scripts/              Reviewer-token and development-install helpers
 - Install and start Docker Desktop with Docker Compose v2.
 - Have a Groq API key for the LLM-backed F2 and F3 steps. You can use different keys for different services.
 - Open PowerShell in the repository root (the folder containing this README and `compose.yaml`).
-- Make sure ports `8000`, `8090`, `8095` and `5433` are available. The checkout database is published on `5433` (set by `POSTGRES_PORT` in the start command) so it does not clash with a local PostgreSQL on `5432`.
+- Make sure ports `8000`, `8090`, `8095` and `5433` are available. Compose publishes the checkout database on `5433` by default so it does not clash with a local PostgreSQL on `5432`.
 
 Keep all tokens and API keys on your own machine. The `.env` files and `reviewers.json` are ignored by Git. Do not paste secrets into an issue, commit, or chat.
 
@@ -102,7 +102,7 @@ The review service starts with `INTERPRETER=fake`, a predictable keyword parser.
 After configuring the keys and review access, start Docker Desktop and run this command in PowerShell from the repository root:
 
 ```powershell
-$env:POSTGRES_PORT=5433; docker compose up -d --build
+docker compose up -d --build
 ```
 
 This command checks the Compose configuration, builds the images, and starts the stack in the background. To see service status afterward, run `docker compose ps` if needed. Wait for the checkout services and `review` to become healthy. `db-migrate` and `memory-init` are one-time jobs, so `Exited (0)` is expected for them. If a service exits with an error, read its logs:

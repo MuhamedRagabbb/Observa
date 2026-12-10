@@ -44,15 +44,16 @@
 
 {#- Live state, shown as a dot and a capsule: Live (emerald, pulsing) while a stage is at work or the incident is still
     open, Complete (sky, steady) once the report is published, Stalled (rose glass) when nothing has moved for five
-    minutes, Waiting (slate) otherwise. The word always names the state. -#}
+    minutes, Failed (rose) after a failed event, Waiting (slate) otherwise. The word always names the state. -#}
 {% set latest = activity.events[0] if activity.events else none %}
 {% set working = (latest and latest.status in ("running", "retrying")) or (incident is defined and incident.status == "open") %}
-{% if activity.stale %}{% set live_word, live_tone = "Stalled", "stale" %}
+{% if latest and latest.status == "failed" %}{% set live_word, live_tone = "Failed", "failed" %}
+{% elif activity.stale %}{% set live_word, live_tone = "Stalled", "stale" %}
 {% elif working %}{% set live_word, live_tone = "Live", "live" %}
 {% elif latest and latest.stage == "F7" %}{% set live_word, live_tone = "Complete", "done" %}
 {% else %}{% set live_word, live_tone = "Waiting", "idle" %}{% endif %}
 {% set DOT = {"live": "bg-emerald-400 shadow-[0_0_8px_rgb(52_211_153/0.7)]", "done": "bg-sky-300 shadow-[0_0_8px_rgb(125_211_252/0.6)]",
-              "stale": "bg-rose-400 shadow-[0_0_8px_rgb(251_113_133/0.55)]", "idle": "bg-slate-500"} %}
+              "stale": "bg-rose-400 shadow-[0_0_8px_rgb(251_113_133/0.55)]", "failed": "bg-rose-400 shadow-[0_0_8px_rgb(251_113_133/0.55)]", "idle": "bg-slate-500"} %}
 {% macro live_dot(size="h-2 w-2") %}
 <span aria-hidden="true" class="relative flex {{ size }} shrink-0">
   {% if live_tone == "live" %}<span class="act-beacon absolute inset-0 rounded-full bg-emerald-400"></span>{% endif %}
@@ -60,7 +61,7 @@
 </span>
 {% endmacro %}
 {% macro live_badge() %}
-<span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-[3px] font-mono text-[10px] font-medium uppercase leading-none tracking-wider {{ 'border-rose-500/20 bg-rose-500/10 text-rose-300' if live_tone == 'stale' else 'border-white/10 bg-white/5 text-slate-300' }}">{{ live_dot("h-1.5 w-1.5") }}{{ live_word }}</span>
+<span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-[3px] font-mono text-[10px] font-medium uppercase leading-none tracking-wider {{ 'border-rose-500/20 bg-rose-500/10 text-rose-300' if live_tone in ('stale', 'failed') else 'border-white/10 bg-white/5 text-slate-300' }}">{{ live_dot("h-1.5 w-1.5") }}{{ live_word }}</span>
 {% endmacro %}
 
 {% macro activity_body() %}

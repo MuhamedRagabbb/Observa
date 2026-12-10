@@ -3,7 +3,7 @@
    0..5), the optional `revision_progress` track and, on a report page, the version's review status.
    From 1280px the nodes sit on two staggered rows joined by curved SVG wires, as in a flow editor; on small
    screens they stack, joined by short vertical wires. Node states: done (emerald port), live (an AI stage at work:
-   emerald border light from .scanning), human (waiting for a reviewer: emerald border glow), idle (dimmed).
+   emerald border light from .scanning), human (waiting for a reviewer: emerald border glow), failed (rose), idle (dimmed).
    Wires into finished or active nodes carry a faint light pulse (base.html.j2, GSAP, off under reduced motion). #}
 {% from "_macros.html.j2" import icon %}
 {% set active = progress.active %}
@@ -25,6 +25,7 @@
   {% if rerun and i in (1, 2, 3) %}{% set s = ("live", nodes[i][4]) %}
   {% elif rerun and i == 4 %}{% set s = ("idle", "Revision pending") %}
   {% elif i < active %}{% set s = ("done", nodes[i][3]) %}
+  {% elif i == active and progress.failed %}{% set s = ("failed", progress.label) %}
   {% elif i == active %}{% set s = ("live", nodes[i][4]) %}
   {% else %}{% set s = ("idle", "Not started") %}{% endif %}
   {% set ns.states = ns.states + [s] %}
@@ -46,6 +47,7 @@
   "done": "border-white/10",
   "live": "border-emerald-300/40 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_0_24px_-8px_rgb(52_211_153/0.55)]",
   "human": "border-emerald-300/40 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_0_24px_-8px_rgb(52_211_153/0.55)]",
+  "failed": "border-rose-400/50 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_0_24px_-8px_rgb(251_113_133/0.4)]",
   "idle": "border-white/[0.06] opacity-60",
 } %}
 
@@ -62,9 +64,9 @@
         <span class="port absolute -left-[4px] top-1/2 hidden -translate-y-1/2 xl:block" aria-hidden="true"></span>
         <span class="port absolute -right-[4px] top-1/2 hidden -translate-y-1/2 xl:block" aria-hidden="true"></span>
         <span class="min-w-0 flex-1">
-          <span class="flex min-w-0 items-center gap-2"><span class="{{ 'text-emerald-300' if state in ('done', 'live', 'human') else 'text-slate-500' }}">{{ icon(glyph, "h-4 w-4", "1.6") }}</span><span class="font-mono text-[10.5px] text-slate-500">{{ code }}</span><span class="truncate font-display text-[14px] font-medium text-slate-50">{{ name }}</span></span>
-          <span class="mt-1 block truncate text-[11.5px] leading-4 {{ 'text-emerald-200' if state in ('live', 'human') else 'text-slate-400' if state == 'done' else 'text-slate-500' }}">{{ caption }}</span>
-          <span class="sr-only">({{ {"done": "complete", "live": "in progress", "human": "waiting for a reviewer", "idle": "not started"}[state] }})</span>
+          <span class="flex min-w-0 items-center gap-2"><span class="{{ 'text-rose-300' if state == 'failed' else 'text-emerald-300' if state in ('done', 'live', 'human') else 'text-slate-500' }}">{{ icon(glyph, "h-4 w-4", "1.6") }}</span><span class="font-mono text-[10.5px] text-slate-500">{{ code }}</span><span class="truncate font-display text-[14px] font-medium text-slate-50">{{ name }}</span></span>
+          <span class="mt-1 block truncate text-[11.5px] leading-4 {{ 'text-rose-300' if state == 'failed' else 'text-emerald-200' if state in ('live', 'human') else 'text-slate-400' if state == 'done' else 'text-slate-500' }}">{{ caption }}</span>
+          <span class="sr-only">({{ {"done": "complete", "live": "in progress", "human": "waiting for a reviewer", "failed": "failed", "idle": "not started"}[state] }})</span>
         </span>
       </div>
     </li>

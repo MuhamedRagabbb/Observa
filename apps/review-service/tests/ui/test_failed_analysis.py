@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from observa_review_service.ui.activity import activity_for
 from observa_review_service.ui.progress import initial_progress_for, progress_for
+from observa_review_service.ui.routes import templates
 
 INC = "INC-0123456789abcdef0123"
 SNAP = "r9-" + "b" * 64
@@ -72,3 +73,30 @@ def test_silence_without_a_failure_is_still_stalled(tmp_path):
     (state / "activity.final.json").write_text(json.dumps(
         [{"at": at, "stage": "f2", "status": "running"}]), encoding="utf-8")
     assert activity_for(resolved_doc(), tmp_path)["stale"] is True
+
+
+def test_failed_final_analysis_is_rendered_as_failed(tmp_path):
+    write_failed_output(tmp_path, "final", SNAP)
+    progress = progress_for(resolved_doc(), tmp_path)
+    pipeline = templates.env.get_template("_pipeline.html.j2").render(progress=progress)
+    assert 'data-node="F2" data-node-state="failed"' in pipeline
+    assert 'data-node="F2" data-node-state="live"' not in pipeline
+    incident_page = templates.env.get_template("incident_progress.html.j2").render(
+        incident={**resolved_doc(), "summary": "Payment failures", "affected_services": []},
+        progress=progress, initial_progress=initial_progress_for(resolved_doc(), tmp_path),
+        initial_available=False, activity=activity_for(resolved_doc(), tmp_path),
+        viewer=None, sign_in_configured=False, can_reset=False)
+    assert "Final analysis failed" in incident_page
+    assert "Incident resolved · preparing the final report" not in incident_page
+
+
+def test_failed_activity_badge_says_failed(tmp_path):
+    state = tmp_path / INC / "f3" / ".state"
+    state.mkdir(parents=True)
+    (state / "activity.final.json").write_text(json.dumps(
+        [{"at": datetime.now(timezone.utc).isoformat(), "stage": "f2", "status": "failed"}]),
+        encoding="utf-8")
+    activity = activity_for(resolved_doc(), tmp_path)
+    html = templates.env.get_template("_activity.html.j2").render(activity=activity)
+    assert "Failed</span>" in html
+    assert "Waiting</span>" not in html
