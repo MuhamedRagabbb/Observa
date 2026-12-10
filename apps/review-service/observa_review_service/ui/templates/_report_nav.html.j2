@@ -1,0 +1,179 @@
+{% from "_macros.html.j2" import status_pill, signal_badge, collection_state, signal_state, claim_kind, evidence_chip, card, icon, panel_head, action_badge, validation_badge, version_pill, copy_value %}
+{% set nav_glyphs = {
+  'summary': '<path d="M4 6h16M4 12h10M4 18h13"/>',
+  'snapshot': '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/>',
+  'root-cause': '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".9" fill="currentColor"/>',
+  'findings': '<circle cx="12" cy="8" r="4"/><path d="M12 12v9"/>',
+  'recommendations': '<path d="m4 7 2 2 4-4M4 17l2 2 4-4M14 7h6M14 17h6"/>',
+  'gaps': '<circle cx="12" cy="12" r="8" stroke-dasharray="3.2 3.2"/>',
+  'review': '<path d="M12 3 19 6v5c0 4.4-2.9 8-7 10-4.1-2-7-5.6-7-10V6z"/><path d="m9 12 2 2 4-4"/>',
+} %}
+<style>
+  .flowbar { position: relative; isolation: isolate; border-radius: 9999px;
+    background: linear-gradient(180deg, rgb(32 34 40 / 0.72), rgb(17 18 22 / 0.8));
+    -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 1px 2px rgb(0 0 0 / 0.45), 0 18px 40px -22px rgb(0 0 0 / 0.9);
+    transition: box-shadow 400ms var(--ease-out); }
+  /* 1px gradient rim: bright along the top, fading down the sides, a breath of sky under the bead's row. */
+  .flowbar::before { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; padding: 1px; pointer-events: none;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.17), rgb(255 255 255 / 0.05) 50%, rgb(56 189 248 / 0.16));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+  [data-section-nav][data-stuck] .flowbar { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.5),
+    0 24px 48px -18px rgb(0 0 0 / 0.95), 0 0 0 1px rgb(0 0 0 / 0.35); }
+  .flow-track { position: relative; display: flex; gap: 2px; padding: 5px; overflow-x: auto; border-radius: inherit;
+    scrollbar-width: none; overscroll-behavior-x: contain; }
+  .flow-track::-webkit-scrollbar { display: none; }
+  /* When the tabs overflow (narrow screens), the clipped ends fade out instead of cutting off mid-letter. */
+  [data-section-nav][data-overflow] .flow-track { --fl: 0px; --fr: 0px;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); }
+  /* The bead: lifted glass with a sky light inside it and a lit hairline at its foot. */
+  .flow-bead { position: absolute; top: 5px; bottom: 5px; left: 0; width: 0; z-index: 0; border-radius: 9999px; opacity: 0; pointer-events: none;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.05) 60%, rgb(56 189 248 / 0.10));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), inset 0 0 0 1px rgb(255 255 255 / 0.07),
+      0 4px 14px -4px rgb(56 189 248 / 0.38), 0 0 26px -8px rgb(56 189 248 / 0.5);
+    transition: opacity 300ms var(--ease-out); }
+  /* One soft light sweep crosses the bead as it lands (GSAP drives --sweep; at rest it sits off the bead). */
+  .flow-bead::before { content: ""; position: absolute; inset: 0; border-radius: inherit;
+    background: linear-gradient(100deg, transparent 40%, rgb(255 255 255 / 0.18) 50%, transparent 60%) no-repeat;
+    background-size: 300% 100%; background-position: var(--sweep, 100%) 0; }
+  .flow-bead::after { content: ""; position: absolute; left: 24%; right: 24%; bottom: 0; height: 1px; border-radius: 1px;
+    background: linear-gradient(90deg, transparent, rgb(125 211 252 / 0.95), transparent); }
+  [data-section-nav][data-ready]:not([data-gsap]) .flow-bead { transition: opacity 300ms var(--ease-out),
+    transform 420ms var(--ease-out), width 420ms var(--ease-out); }
+  .flow-tab { position: relative; z-index: 1; display: inline-flex; flex-shrink: 0; align-items: center; gap: 0.5rem;
+    height: 2rem; padding: 0 0.875rem; border-radius: 9999px; color: rgb(148 163 184);
+    font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;
+    transition: color 200ms var(--ease-out), background-color 200ms var(--ease-out); }
+  .flow-tab svg { width: 14px; height: 14px; flex-shrink: 0; color: rgb(100 116 139); transition: color 200ms var(--ease-out); }
+  .flow-tab:hover { color: rgb(226 232 240); background-color: rgb(255 255 255 / 0.045); }
+  .flow-tab:hover svg { color: rgb(203 213 225); }
+  .flow-tab[aria-current] { color: #fff; background-color: transparent; }
+  .flow-tab[aria-current] svg { color: rgb(125 211 252); }
+  .flow-tab:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px rgb(56 189 248 / 0.75); }
+  @media (max-width: 639px) { .flow-tab svg { display: none; } .flow-tab { padding: 0 0.75rem; } }
+  @media (prefers-reduced-motion: reduce) { [data-section-nav] .flow-bead { transition: opacity 200ms linear !important; } }
+  /* Jumped-to sections land below both the site header and this bar. */
+  {% for _, t in jump_targets %}#{{ t }}{{ "," if not loop.last }}{% endfor %} { scroll-margin-top: 140px; }
+</style>
+<div data-flow-sentinel aria-hidden="true" class="h-px"></div>
+<nav aria-label="Report sections" data-section-nav class="sticky top-[84px] z-30 mx-auto mb-5 w-fit max-w-full">
+  <div class="flowbar">
+    <div class="flow-track" data-flow-track>
+      <span class="flow-bead" data-flow-bead aria-hidden="true"></span>
+      {% for label, target in jump_targets %}
+      <a href="#{{ target }}" class="flow-tab font-mono"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ nav_glyphs[target] | safe }}</svg>{{ label }}</a>
+      {% endfor %}
+    </div>
+  </div>
+</nav>
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const nav = document.querySelector("[data-section-nav]");
+    if (!nav) return;
+    const track = nav.querySelector("[data-flow-track]");
+    const bead = nav.querySelector("[data-flow-bead]");
+    const links = [...track.querySelectorAll('a[href^="#"]')];
+    const still = matchMedia("(prefers-reduced-motion: reduce)");
+    const born = performance.now();
+    const bd = { c: 0, w: 0 };   /* the bead's centre and width */
+    let current = null, flight = null;
+
+    const paint = () => {
+      const w = Math.max(bd.w, 0);
+      bead.style.transform = `translateX(${bd.c - w / 2}px)`;
+      bead.style.width = `${w}px`;
+    };
+    /* Move the bead under a link. Its centre travels with a slight overshoot; meanwhile it stretches in flight
+       (more for longer jumps, capped) and settles to the tab's width with a small squash. */
+    const place = (a, animate) => {
+      const w1 = a.offsetWidth, c1 = a.offsetLeft + w1 / 2;
+      const fly = animate && bead.style.opacity === "1" && !still.matches && nav.hasAttribute("data-gsap");
+      if (flight) flight.kill();
+      if (!fly) {
+        bd.c = c1; bd.w = w1; paint(); bead.style.setProperty("--sweep", "100%");
+        if (bead.style.opacity !== "1") { bead.style.opacity = "1"; requestAnimationFrame(() => nav.setAttribute("data-ready", "")); }
+        return;
+      }
+      const right = c1 > bd.c;
+      const stretch = Math.min(Math.abs(c1 - bd.c) * 0.25, 56);
+      /* Overshoot a fixed few pixels (not a share of the distance), never past the ends of the track. */
+      const dir = right ? 1 : -1, lo = 5 + w1 / 2, hi = track.scrollWidth - 5 - w1 / 2;
+      const past = Math.min(Math.max(c1 + dir * Math.min(Math.abs(c1 - bd.c) * 0.05, 6), lo), hi);
+      flight = gsap.timeline({ onUpdate: paint })
+        .to(bd, { c: past, duration: 0.34, ease: "power3.out" }, 0)
+        .to(bd, { c: c1, duration: 0.26, ease: "power2.inOut" }, 0.34)
+        .to(bd, { w: Math.max(bd.w, w1) + stretch, duration: 0.16, ease: "power2.out" }, 0)
+        .to(bd, { w: w1, duration: 0.44, ease: "back.out(2)" }, 0.16)
+        .fromTo(bead, { "--sweep": right ? "100%" : "0%" }, { "--sweep": right ? "0%" : "100%", duration: 0.7, ease: "power2.inOut" }, 0.16);
+    };
+    const mark = (id, animate = true) => {
+      const a = links.find((x) => x.getAttribute("href") === "#" + id);
+      if (!a || a === current) return;
+      const first = !current;
+      current = a;
+      links.forEach((x) => x === a ? x.setAttribute("aria-current", "location") : x.removeAttribute("aria-current"));
+      place(a, animate);
+      reveal(a, !first && !still.matches);
+    };
+    /* On narrow screens keep the current tab centred inside the pill (sideways only, never the page). */
+    const reveal = (a, smooth) => {
+      if (track.scrollWidth > track.clientWidth)
+        track.scrollTo({ left: a.offsetLeft - (track.clientWidth - a.offsetWidth) / 2, behavior: smooth ? "smooth" : "auto" });
+    };
+
+    /* A clicked tab holds for a moment: the jump crosses other sections, which would otherwise pull the bead
+       straight back. */
+    let held = 0;
+    links.forEach((a) => a.addEventListener("click", () => { held = performance.now() + 900; mark(a.getAttribute("href").slice(1)); }));
+    const targets = links.map((a) => document.getElementById(a.getAttribute("href").slice(1))).filter(Boolean);
+    /* A target in the sidebar is beside the sections, not after them, while the sidebar is a column of its own:
+       then only a click marks it. Stacked (narrow screens) it follows the sections and is tracked like them. */
+    const rail = document.querySelector("[data-testid='progress-sidebar']");
+    const tracked = (el) => !(rail && rail.contains(el) && rail.getBoundingClientRect().left >= targets[0].getBoundingClientRect().right);
+    if ("IntersectionObserver" in window) {
+      const io = new IntersectionObserver((entries) => performance.now() > held && entries.forEach((e) => e.isIntersecting && tracked(e.target) && mark(e.target.id)),
+        { rootMargin: "-130px 0px -55% 0px" });
+      targets.forEach((s) => io.observe(s));
+      /* The last section is short, so its heading never reaches the trigger line before the page ends; at the very
+         bottom, mark the last tracked section instead. */
+      const atEnd = () => {
+        if (performance.now() <= held || innerHeight + scrollY < document.documentElement.scrollHeight - 4) return;
+        const last = targets.filter(tracked).pop();
+        if (last) mark(last.id);
+      };
+      addEventListener("scroll", atEnd, { passive: true });
+      /* Deepen the shadow once the bar is pinned under the site header. */
+      const sentinel = document.querySelector("[data-flow-sentinel]");
+      if (sentinel) new IntersectionObserver(([e]) => nav.toggleAttribute("data-stuck", !e.isIntersecting && e.boundingClientRect.top < 90),
+        { rootMargin: "-85px 0px 0px 0px" }).observe(sentinel);
+    }
+    /* Re-measure when the type settles or the bar changes size. */
+    /* Fade only the end that still hides tabs. */
+    const fade = () => {
+      const rest = track.scrollWidth - track.clientWidth - track.scrollLeft;
+      track.style.setProperty("--fl", track.scrollLeft > 1 ? "36px" : "0px");
+      track.style.setProperty("--fr", rest > 1 ? "36px" : "0px");
+    };
+    track.addEventListener("scroll", fade, { passive: true });
+    const remeasure = () => {
+      nav.toggleAttribute("data-overflow", track.scrollWidth > track.clientWidth + 1);
+      if (current) { place(current, false); reveal(current, false); }
+      fade();
+    };
+    remeasure();
+    if ("ResizeObserver" in window) new ResizeObserver(remeasure).observe(track);
+    if (document.fonts) document.fonts.ready.then(remeasure);
+
+    /* GSAP is the page's one copy (base.html.j2 loads it); wait briefly for it, otherwise keep the CSS ease-out. */
+    const start = () => {
+      if (!window.gsap) return;
+      nav.setAttribute("data-gsap", "");
+      if (!still.matches && performance.now() - born < 1500)
+        gsap.from(nav.querySelector(".flowbar"), { opacity: 0, y: -10, duration: 0.6, ease: "expo.out", clearProps: "opacity,transform" });
+    };
+    const wait = (t0) => window.gsap ? start() : (performance.now() - t0 < 1500 ? requestAnimationFrame(() => wait(t0)) : null);
+    wait(performance.now());
+  });
+</script>

@@ -1,29 +1,111 @@
 {% from "_macros.html.j2" import card %}
-{% call card("Incident timeline", "timeline", "UTC", "history", "slate", "section") %}
+{% call card("Incident timeline", "timeline", "UTC", variant="section") %}
 {% set events = content.timeline.events %}
-{# A softly lit ice-blue rail; each event a small node: sky for the start, pale ice for alerts, slate for
-   "last seen", emerald for the end. The first node is an open ring. No amber. #}
-<ol class="relative space-y-5 before:absolute before:bottom-2 before:left-[7px] before:top-2 before:w-px before:bg-gradient-to-b before:from-sky-300/70 before:via-sky-400/40 before:to-slate-600/10 before:shadow-[0_0_8px_rgb(56_189_248/0.35)] before:content-['']">
-  {% for e in events %}
-  {% set tone = {"incident_started": ("sky", "rgb(56_189_248/0.7)"), "alert_raised": ("ice", "rgb(186_230_253/0.55)"), "alert_last_seen": ("slate", "rgb(148_163_184/0.4)"), "incident_ended": ("emerald", "rgb(52_211_153/0.7)")}[e.kind] %}
-  {% set color = {"sky": "bg-sky-400 border-sky-300", "ice": "bg-sky-100 border-sky-100", "slate": "bg-slate-400 border-slate-300", "emerald": "bg-emerald-400 border-emerald-300"}[tone[0]] %}
-  <li class="relative pl-8">
-    {% if loop.first %}
-    <span aria-hidden="true" class="absolute left-0 top-1 h-[15px] w-[15px] rounded-full border-2 {{ color.split(' ')[1] }} bg-slate-950" style="box-shadow: 0 0 10px 1px {{ tone[1] | replace('_', ' ') }};"></span>
+{# Events that share a second are one moment: one node, one timestamp, the events listed under it. Group keys are
+   built to the second, so the order stays chronological. Each later moment also shows its offset from the first
+   (T+3m 16s), which is what a responder reads. The rail is a fading sky gradient, 2px; nodes are glowing rings on
+   the panel colour: sky for the first moment, emerald for the moment the incident ended, slate otherwise. #}
+{% set ns = namespace(groups=[], key=None) %}
+{% for e in events %}
+  {% set k = e.at.strftime("%Y-%m-%dT%H:%M:%S") %}
+  {% if k != ns.key %}
+    {% set ns.groups = ns.groups + [{"key": k, "at": e.at, "events": [e]}] %}
+    {% set ns.key = k %}
+  {% else %}
+    {% set _ = ns.groups[-1]["events"].append(e) %}
+  {% endif %}
+{% endfor %}
+{% if ns.groups %}
+{# Rail: one hairline segment per moment, from its node to the next. Within a run of events the segment is solid
+   (ice fading to slate); a pause of a minute or more is a dashed segment with the pause written beside it, so a
+   break in time reads as a break. #}
+<div data-timeline>
+<ol>
+  {% for g in ns.groups %}
+  {% set kinds = g["events"] | map(attribute="kind") | list %}
+  {% if "incident_ended" in kinds %}
+    {% set ring = "border-emerald-300 shadow-[0_0_8px_rgb(52_211_153/0.5)]" %}
+  {% elif loop.first %}
+    {% set ring = "border-sky-300 shadow-[0_0_8px_rgb(56_189_248/0.55)]" %}
+  {% else %}
+    {% set ring = "border-slate-400 shadow-[0_0_8px_rgb(255_255_255/0.2)]" %}
+  {% endif %}
+  {% set nxt = ns.groups[loop.index] if not loop.last else None %}
+  {% set gap = ((nxt["at"] - g["at"]).total_seconds()) | int if nxt else 0 %}
+  {% set pause = gap >= 60 %}
+  {% if gap < 3600 %}{% set gap_text = (gap // 60) ~ "m " ~ (gap % 60) ~ "s later" %}{% else %}{% set gap_text = (gap // 3600) ~ "h " ~ ((gap % 3600) // 60) ~ "m later" %}{% endif %}
+  <li data-timeline-group class="relative pl-6 {{ '' if loop.last else ('pb-14' if pause else 'pb-6') }}">
+    <span aria-hidden="true" data-timeline-node class="absolute left-0 top-[3px] z-[1] h-2.5 w-2.5 rounded-full border-2 bg-[#17181C] {{ ring }}"></span>
+    {% if nxt %}
+    {% if pause %}
+    <span aria-hidden="true" data-timeline-rail class="absolute bottom-14 left-[4.5px] top-4 w-px origin-top bg-gradient-to-b from-sky-300/40 to-slate-500/25"></span>
+    <span aria-hidden="true" data-timeline-rail class="absolute -bottom-px left-[4.5px] h-[3.25rem] origin-top border-l border-dashed border-slate-500/50"></span>
     {% else %}
-    <span aria-hidden="true" class="absolute left-[3px] top-1.5 h-[9px] w-[9px] rounded-full {{ color.split(' ')[0] }}" style="box-shadow: 0 0 8px 1px {{ tone[1] | replace('_', ' ') }};"></span>
+    <span aria-hidden="true" data-timeline-rail class="absolute -bottom-px left-[4.5px] top-4 w-px origin-top bg-gradient-to-b from-sky-300/40 to-slate-500/25"></span>
     {% endif %}
-    <time data-testid="timeline-time" class="block font-mono text-[11px] text-slate-400">{{ e.at | ts }}</time>
-    <p class="mt-1 text-sm leading-6 text-slate-200">{{ e.description }}</p>
+    {% endif %}
+    <time data-testid="timeline-time" datetime="{{ g['at'] | ts }}" title="{{ g['at'] | ts }}" class="block font-mono text-[11px] font-medium leading-4 tabular-nums text-slate-300">{{ g["key"] | replace("T", " ") }}Z</time>
+    {# Alerts are "service: what happened"; within one moment they are bucketed by service, so each service is
+       named once with its signals under it. "… on <service>" in the text repeats the name and is dropped here. #}
+    {% set b = namespace(items=[]) %}
+    {% for e in g["events"] %}
+      {% set service, sep, what = e.description.partition(": ") %}
+      {% if sep and e.kind.startswith("alert") %}
+        {% set what = what | replace(" on " ~ service ~ " ", " ") %}
+        {% set hit = b.items | selectattr("service", "equalto", service) | list %}
+        {% if hit %}{% set _ = hit[0]["lines"].append(what) %}{% else %}{% set b.items = b.items + [{"service": service, "lines": [what]}] %}{% endif %}
+      {% else %}
+        {% set b.items = b.items + [{"service": None, "text": e.description}] %}
+      {% endif %}
+    {% endfor %}
+    <ul class="mt-2 space-y-2.5 font-inter">
+      {% for it in b.items %}
+      {% if it["service"] %}
+      <li>
+        <p class="text-[13px] font-semibold leading-5 text-slate-100">{{ it["service"] }}</p>
+        <ul class="mt-1 space-y-0.5 border-l border-white/[0.07] pl-2.5">
+          {% for line in it["lines"] %}<li class="text-[13px] leading-5 text-slate-400">{{ line }}</li>{% endfor %}
+        </ul>
+      </li>
+      {% else %}
+      <li class="text-[13px] leading-5 text-slate-300">{{ it["text"] }}</li>
+      {% endif %}
+      {% endfor %}
+    </ul>
+    {% if pause %}<p class="absolute bottom-[18px] left-6 font-mono text-[10px] leading-4 tabular-nums text-slate-500">{{ gap_text }}</p>{% endif %}
   </li>
   {% endfor %}
 </ol>
+</div>
+<script>
+  /* One moment of motion: each rail segment draws down in turn and each moment's node and text follow it, once, when the
+     timeline scrolls into view. Nothing moves under reduced motion. */
+  (() => {
+    const list = document.currentScript.previousElementSibling;
+    if (!list || !matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
+    const run = () => new IntersectionObserver((entries, io) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      io.disconnect();
+      const g = window.gsap;
+      g.timeline({ defaults: { ease: "expo.out" } })
+        .from(list.querySelectorAll("[data-timeline-rail]"), { scaleY: 0, duration: 0.7, stagger: 0.12, clearProps: "transform" })
+        .from(list.querySelectorAll("[data-timeline-node]"), { scale: 0, opacity: 0, duration: 0.5, stagger: 0.08, clearProps: "transform,opacity" }, 0.1)
+        .from(list.querySelectorAll("[data-timeline-group] > :not([data-timeline-node]):not([data-timeline-rail])"), { y: 6, opacity: 0, duration: 0.6, stagger: 0.04, clearProps: "transform,opacity" }, 0.15);
+    }, { threshold: 0.25 }).observe(list);
+    const wait = (t0) => window.gsap ? run() : (performance.now() - t0 < 1500 ? requestAnimationFrame(() => wait(t0)) : null);
+    wait(performance.now());
+  })();
+</script>
+{% endif %}
 {% if content.timeline.untimed %}
-<div class="mt-5 border-t border-white/10 pt-4">
-  <p class="mb-2 text-xs font-medium text-slate-400">Known events without a recorded time</p>
-  <ul class="space-y-1.5">
+<div class="mt-6 border-t border-white/[0.06] pt-4">
+  <p class="mb-2.5 text-xs font-medium text-slate-500">Known events without a recorded time</p>
+  <ul class="space-y-2">
     {% for e in content.timeline.untimed %}
-    <li class="text-sm text-slate-400"><span class="font-mono text-xs text-slate-500">{{ e.ref }}</span> · {{ e.description }}</li>
+    <li class="flex items-start gap-2.5 text-sm leading-5 text-slate-400">
+      <span aria-hidden="true" class="mt-[5px] h-2.5 w-2.5 shrink-0 rounded-full border border-dashed border-slate-500"></span>
+      <span><span class="mr-1.5 rounded bg-white/5 px-1.5 py-0.5 font-mono text-[11px] text-slate-400">{{ e.ref }}</span>{{ e.description }}</span>
+    </li>
     {% endfor %}
   </ul>
 </div>

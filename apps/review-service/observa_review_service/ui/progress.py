@@ -1,4 +1,5 @@
 """Small read-only view of final-report progress from F1 and run artifacts."""
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -36,13 +37,38 @@ def revision_progress_for(cycle, decisions: list, *, is_current: bool, delivery_
             "refresh": state in ("changes_requested", "interpreting", "reinvestigating") and delivery_failure is None}
 
 
+def _run_folders(runs_dir: Path, incident_id: str):
+    for folder in runs_dir.glob(f"{incident_id}*") if runs_dir.is_dir() else []:
+        if folder.is_dir() and (folder.name == incident_id or folder.name.startswith(incident_id + "-")):
+            yield folder
+
+
+def analysis_failed(runs_dir: Path, incident_id: str, phase: str, snapshot: str | None = None) -> bool:
+    """True once F3 published its terminal failure (the job's retries are spent).
+    Final: F3 names that result RUN-sha256("<incident>|final|<snapshot>|failed")[:16], so only a failure of
+    this exact snapshot counts; a newer F1 snapshot starts a new job. Initial: the watcher runs a single
+    opening job per incident, so its failed output.initial.json is terminal whatever F1's snapshot is now."""
+    if phase == "final":
+        if not snapshot:
+            return False
+        expected = "RUN-" + hashlib.sha256(f"{incident_id}|final|{snapshot}|failed".encode()).hexdigest()[:16]
+    name = "output.initial.json" if phase == "initial" else "output.json"
+    for folder in _run_folders(runs_dir, incident_id):
+        try:
+            output = json.loads((folder / "f3" / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if (isinstance(output, dict) and output.get("status") == "failed"
+                and (phase == "initial" or output.get("run_id") == expected)):
+            return True
+    return False
+
+
 def initial_progress_for(doc: dict, runs_dir: Path) -> dict:
     """Count completed opening stages independently from the final report."""
     completed = 1
     incident_id = doc["id"]
-    for folder in runs_dir.glob(f"{incident_id}*") if runs_dir.is_dir() else []:
-        if not folder.is_dir() or (folder.name != incident_id and not folder.name.startswith(incident_id + "-")):
-            continue
+    for folder in _run_folders(runs_dir, incident_id):
         f2 = folder / "f2" / "investigation.initial.json"
         state = folder / "f3" / ".state" / "correlation.initial.json"
         f3 = folder / "f3" / "output.initial.json"
@@ -56,8 +82,10 @@ def initial_progress_for(doc: dict, runs_dir: Path) -> dict:
                     completed = 4
         except OSError:
             pass
-    return {"completed": completed, "steps": INITIAL_STEPS,
-            "label": "Initial report ready" if completed == 4 else INITIAL_STEPS[completed]}
+    failed = completed < 4 and analysis_failed(runs_dir, incident_id, "initial")
+    label = ("Initial report ready" if completed == 4
+             else "Initial analysis failed" if failed else INITIAL_STEPS[completed])
+    return {"completed": completed, "steps": INITIAL_STEPS, "label": label, "failed": failed}
 
 
 def incident_doc(reports_dir: Path, incident_id: str) -> dict | None:
@@ -89,6 +117,7 @@ def pending_incidents(reports_dir: Path, runs_dir: Path, reported_ids: set[str])
 
 def progress_for(doc: dict, runs_dir: Path, *, published: bool = False) -> dict:
     """The active final-report phase. Opening analyses do not count as a published report."""
+    failed = False
     if published:
         active = 5
     elif doc.get("status") != "resolved":
@@ -96,9 +125,8 @@ def progress_for(doc: dict, runs_dir: Path, *, published: bool = False) -> dict:
     else:
         active = 1
         incident_id, snapshot = doc["id"], doc.get("snapshot_id")
-        for folder in runs_dir.glob(f"{incident_id}*") if runs_dir.is_dir() else []:
-            if not folder.is_dir() or (folder.name != incident_id and not folder.name.startswith(incident_id + "-")):
-                continue
+        failed = analysis_failed(runs_dir, incident_id, "final", snapshot)
+        for folder in _run_folders(runs_dir, incident_id):
             state = folder / "f3" / ".state" / "correlation.json"
             f3, f4 = folder / "f3" / "output.json", folder / "f4" / "output.json"
             decisions = folder / "f3" / ".state"
@@ -114,5 +142,6 @@ def progress_for(doc: dict, runs_dir: Path, *, published: bool = False) -> dict:
                             active = max(active, 4)
             except (OSError, ValueError):
                 pass
-    return {"active": active, "steps": STEPS,
-            "label": "Final report published" if active == 5 else STEPS[active]}
+    label = ("Final report published" if active == 5
+             else "Final analysis failed" if failed else STEPS[active])
+    return {"active": active, "steps": STEPS, "label": label, "failed": failed}

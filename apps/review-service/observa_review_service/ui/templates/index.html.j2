@@ -7,21 +7,22 @@
    with the first card's left edge, the stats pill flush with the last card's right edge, both vertically centred
    on one line. On large screens the row sits in the dark band under the nav, above the monitors, and a tall bottom
    margin leaves the silhouette and monitors open between it and the cards.
-   The title is white-to-ice-blue gradient text; a drop-shadow filter (text-shadow is invisible on clipped text)
-   gives it a dark halo for contrast plus a faint blue glow. #}
+   The title is solid white Inter with a dark halo for contrast over the photograph. #}
 <header class="mb-10 lg:-mt-5 lg:mb-[26vh]">
 <div class="flex flex-col gap-7 lg:flex-row lg:items-center lg:justify-between">
   <div class="min-w-0">
-  <h1 class="bg-gradient-to-b from-white via-slate-50 to-sky-200/90 bg-clip-text pb-1 font-serif text-[3rem] font-bold leading-[1] tracking-[-0.025em] text-transparent [filter:drop-shadow(0_2px_14px_rgb(2_6_23/0.95))_drop-shadow(0_0_28px_rgb(125_211_252/0.18))] sm:text-[4.25rem] lg:text-[4.75rem]">Incident reports</h1>
-  <p class="mt-3 max-w-md text-[15px] leading-6 text-slate-200 [text-shadow:0_1px_3px_rgb(2_6_23/1),0_1px_12px_rgb(2_6_23/0.95)]">Follow active incidents here. A final report appears after the incident resolves and the analysis finishes.</p>
+  <h1 class="pb-1 font-display text-[2.75rem] font-semibold leading-[1] tracking-[-0.035em] text-slate-50 [text-shadow:0_2px_18px_rgb(2_6_23/0.95)] sm:text-[3.75rem] lg:text-[4.25rem]">Incident reports</h1>
+  <p class="mt-4 max-w-md text-[15px] leading-6 text-slate-200 [text-shadow:0_1px_3px_rgb(2_6_23/1),0_1px_12px_rgb(2_6_23/0.95)]">Follow active incidents here. A final report appears after the incident resolves and the analysis finishes.</p>
   </div>
-  {# Floating glass pill: four counts split by hairlines, the number in its status colour, a small tracked label below. #}
-  <dl class="inline-flex max-w-full shrink-0 items-stretch self-start lg:self-auto rounded-full border border-white/10 bg-black/40 bg-gradient-to-b from-white/[0.07] to-white/[0.01] px-2 py-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_20px_40px_-20px_rgb(0_0_0/0.9)] backdrop-blur-xl">
-    {% for label, value, color in [("Preparing", pending | length, "text-sky-200"), ("Reports", cards | length, "text-white"), ("Pending", counts.pending_review, "text-amber-300 [text-shadow:0_0_14px_rgb(251_191_36/0.45)]"), ("Changes", counts.changes_requested, "text-violet-300 [text-shadow:0_0_14px_rgb(167_139_250/0.45)]"), ("Approved", counts.approved, "text-emerald-300 [text-shadow:0_0_14px_rgb(52_211_153/0.45)]")] %}
-    <div class="flex flex-col-reverse items-center px-2.5 sm:px-6 {{ 'border-r border-white/10' if not loop.last else '' }}">
-      <dt class="mt-1 text-[10px] font-medium uppercase tracking-[0.12em] text-slate-400 sm:tracking-[0.18em]">{{ label }}</dt>
-      {# Inter lining figures: Cormorant's old-style "1" reads as an "I". #}
-      <dd class="font-sans text-[1.65rem] font-semibold leading-none tracking-tight tabular-nums {{ color }}">{{ value }}</dd>
+  {# Agent-thinking counters: one slab; each count in the dot-matrix face with
+     tabular figures, its status colour carried by a faint glow, the label under it in sentence case. #}
+  {# Below sm the five counters share the width as equal columns (smaller figures, centred), so none is cut off at
+     a phone's width; from sm up they are the natural-width row. Pending is neutral slate, not a warning colour. #}
+  <dl class="slab grid w-full grid-cols-5 items-stretch self-start rounded-2xl px-1 py-3 sm:inline-flex sm:w-auto sm:max-w-full sm:shrink-0 sm:px-1.5 lg:self-auto">
+    {% for label, value, color in [("Preparing", pending | length, "text-indigo-100 [text-shadow:0_0_16px_rgb(165_180_252/0.5)]"), ("Reports", cards | length, "text-white"), ("Pending", counts.pending_review, "text-slate-200 [text-shadow:0_0_16px_rgb(203_213_225/0.3)]"), ("Changes", counts.changes_requested, "text-violet-200 [text-shadow:0_0_16px_rgb(167_139_250/0.45)]"), ("Approved", counts.approved, "text-emerald-200 [text-shadow:0_0_16px_rgb(52_211_153/0.45)]")] %}
+    <div class="flex min-w-0 flex-col-reverse items-center px-1 sm:items-start sm:px-5 {{ 'border-r border-white/[0.07]' if not loop.last else '' }}">
+      <dt class="mt-2 text-[10.5px] font-medium text-slate-400 sm:text-[11.5px]">{{ label }}</dt>
+      <dd class="font-mono text-[1.5rem] font-medium leading-none tracking-[-0.02em] tabular-nums sm:text-[2.25rem] {{ color }}">{{ "%02d" | format(value) }}</dd>
     </div>
     {% endfor %}
   </dl>
@@ -29,16 +30,41 @@
 </header>
 {% if pending %}
 <section class="mb-9" aria-label="Incidents in progress">
-  <h2 class="mb-4 font-serif text-2xl font-semibold text-slate-100">Incidents in progress</h2>
-  <div class="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+  {# Section titles share the report page title's voice: Inter bold, tight tracking. Only incidents whose reports
+     are still being prepared are listed here (an initial report may be ready, the final one is not); once the final
+     report is published the incident leaves this list and its report appears under Reports. #}
+  <h2 class="mb-6 font-inter text-3xl font-bold leading-[1.2] tracking-[-0.022em] text-white [text-shadow:0_1px_12px_rgb(2_6_23/0.95)]">Incidents in progress</h2>
+  <div class="enter-grid grid gap-5 md:grid-cols-2 xl:grid-cols-3">
     {% for item in pending %}
     {% set incident = item.doc %}
-    <a data-testid="pending-incident-card" href="/ui/incidents/{{ incident.id }}" class="block rounded-2xl border border-sky-300/20 bg-slate-950/55 p-6 shadow-[0_20px_40px_-30px_rgb(0_0_0/0.9)] backdrop-blur-xl transition hover:border-sky-300/50 hover:bg-slate-900/70">
-      <div class="flex items-center justify-between gap-3"><span class="rounded-full border border-sky-400/35 bg-sky-400/10 px-3 py-1 text-xs font-medium text-sky-100">{{ 'Initial report ready · preparing final' if item.initial_progress.completed == 4 else 'Preparing initial and final reports' }}</span><span class="font-mono text-[11px] text-slate-500">{{ incident.id }}</span></div>
-      <h3 class="mt-5 font-serif text-[1.7rem] font-medium leading-tight text-slate-50">{{ incident.summary }}</h3>
-      <p class="mt-3 text-sm text-slate-300">Current step: {{ item.progress.label }}</p>
-      <p class="mt-2 text-xs text-sky-200">Latest activity: {{ item.activity.events[0].label if item.activity.events else item.activity.summary }}</p>
-      <p class="mt-3 text-xs text-slate-500">{{ "Incident active" if incident.status == "open" else "Incident resolved · final analysis in progress" }}</p>
+    {% set initial_ready = item.initial_progress.completed == 4 %}
+    {# The analysis is still running, so the card is active (.scanning): a mint highlight runs around its border
+       and a soft glow breathes around it. Header row: a status dot and a short uppercase status on the left (the
+       full status is read to screen readers), the incident ID on the right. The metadata sits under a hairline at
+       the foot of the card, so dividers line up across a row of cards. #}
+    <a data-testid="pending-incident-card" href="/ui/incidents/{{ incident.id }}" style="--i: {{ loop.index0 }}" class="slab lift scanning flex flex-col rounded-2xl p-6 focus:outline-none sm:p-7">
+      <div class="flex items-center justify-between gap-4">
+        <span class="inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-[11px] font-semibold uppercase leading-none tracking-[0.08em] {{ 'text-emerald-300' if initial_ready else 'text-sky-300' }}">
+          <span class="h-1.5 w-1.5 rounded-full {{ 'bg-emerald-400 shadow-[0_0_8px_rgb(52_211_153/0.8)]' if initial_ready else 'bg-sky-400 shadow-[0_0_8px_rgb(56_189_248/0.8)]' }}" aria-hidden="true"></span>
+          <span aria-hidden="true">{{ 'Initial ready' if initial_ready else 'Preparing' }}</span>
+          <span class="sr-only">{{ 'Initial report ready · preparing final' if initial_ready else 'Preparing initial and final reports' }}</span>
+        </span>
+        <span class="min-w-0 truncate font-mono text-xs text-slate-400" title="{{ incident.id }}">{{ incident.id }}</span>
+      </div>
+      <h3 class="mt-7 text-2xl font-semibold leading-tight tracking-[-0.02em] text-white [text-wrap:balance]">{{ incident.summary }}</h3>
+      <div class="mt-auto pt-7">
+        <div class="space-y-1.5 border-t border-white/10 pt-5 text-sm leading-6">
+          {# One account of where the analysis stands. With F4 done the step is publishing (as on the initial report),
+             not "published"; once F7 has published, the card only waits for the report to reach Reports; a terminal
+             failure is not "in progress". #}
+          {% set p = item.progress %}
+          {% set f7_published = item.activity.events | selectattr("stage", "equalto", "F7") | list | length > 0 %}
+          {% set step = p.label if p.failed else ("Opening for review" if f7_published else ("F7 · Publishing" if p.active == 4 else p.label)) %}
+          <p class="text-slate-400">Current step: <span class="font-medium text-slate-100">{{ step }}</span></p>
+          <p class="text-[#8CE6BE]">Latest activity: {{ item.activity.events[0].label if item.activity.events else item.activity.summary }}</p>
+          <p class="pt-1 text-xs text-slate-400">{% if incident.status == "open" %}Incident active{% elif p.failed %}Incident resolved · final analysis stopped{% elif f7_published %}Incident resolved · final report arriving under Reports{% else %}Incident resolved · final analysis in progress{% endif %}</p>
+        </div>
+      </div>
     </a>
     {% endfor %}
   </div>
@@ -46,24 +72,29 @@
 {% endif %}
 {% if not cards and not pending %}
 <div class="rounded-2xl border border-dashed border-white/15 bg-slate-900/40 px-8 py-16 text-center backdrop-blur-xl">
-  <p class="font-serif text-2xl font-semibold text-slate-100">No reports yet</p>
+  <p class="font-display text-2xl font-semibold text-slate-100">No reports yet</p>
   <p class="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-400">Incidents appear here when F1 detects them. Final reports appear after resolution and analysis.</p>
 </div>
 {% endif %}
-<div class="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+{% if cards %}
+<section aria-label="Reports">
+<h2 class="mb-6 font-inter text-3xl font-bold leading-[1.2] tracking-[-0.022em] text-white [text-shadow:0_1px_12px_rgb(2_6_23/0.95)]">Reports</h2>
+<div class="enter-grid grid gap-6 md:grid-cols-2 xl:grid-cols-3">
   {% for card in cards %}
   {% set v = card.version %}{% set c = card.content %}{% set o = c.overview %}
   {% set rgb = STATUS_LOOK.get(v.review_status, ("", "", "148_163_184"))[2] %}
   {% set flags = v.uncertainty_flags | map("replace", "_", " ") | join(", ") %}
-  {# Reference composition: glass tile top-left, only the version chip top-right, serif title, summary,
+  {# Reference composition: glass tile top-left, only the version chip top-right, the title, summary,
      then a hairline and one footer row. The state is carried by the tile's glow (and its accessible label). #}
-  <a data-testid="report-card" data-status="{{ v.review_status }}" href="/ui/reports/{{ v.report_id }}" class="group relative isolate flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-slate-950/40 bg-gradient-to-br from-white/[0.07] via-white/[0.025] to-white/[0.01] p-7 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_30px_60px_-30px_rgb(0_0_0/0.9)] backdrop-blur-xl transition duration-300 ease-out hover:-translate-y-1 hover:border-white/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 sm:p-8">
-    <span aria-hidden="true" class="pointer-events-none absolute -left-20 -top-20 -z-10 h-56 w-56 rounded-full bg-[radial-gradient(closest-side,rgb({{ rgb }}/0.14),transparent)] opacity-80 transition-opacity duration-300 group-hover:opacity-100"></span>
+  <a data-testid="report-card" data-status="{{ v.review_status }}" href="/ui/reports/{{ v.report_id }}" class="slab lift ambient group relative isolate flex flex-col overflow-hidden rounded-2xl p-7 focus:outline-none sm:p-8" style="--i: {{ loop.index0 }}; --amb: {{ rgb | replace('_', ' ') }}; --amb-x: 22%; --amb-y: -38%; --amb-w: 120%; --amb-a: 0.36">
+    {# Ambient light (base.html.j2) in the review status colour: neutral slate pending, emerald approved, violet changes. #}
+    <span aria-hidden="true" class="ambient-light"><span class="ambient-core"></span></span>
+    <span aria-hidden="true" class="ambient-hair"></span>
     <div class="flex items-start justify-between gap-3">
       {{ status_tile(v.review_status, "card-status", (" · uncertainty: " ~ flags) if flags else "") }}
       <span class="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 font-mono text-xs text-slate-200 backdrop-blur-xl">v{{ v.version }}</span>
     </div>
-    <h2 class="mt-7 font-serif text-[1.85rem] font-medium leading-[1.15] tracking-[-0.005em] text-slate-50 [text-wrap:balance]">{{ o.title }}</h2>
+    <h2 class="mt-7 text-2xl font-semibold leading-[1.2] tracking-[-0.025em] text-white [text-wrap:balance]">{{ o.title }}</h2>
     <p class="mt-3 line-clamp-3 text-[15px] leading-7 text-slate-300">{{ c.executive_summary }}</p>
     <div class="mt-auto pt-7">
       <div class="flex items-center gap-4 border-t border-white/10 pt-5 text-[13.5px] text-slate-300">
@@ -80,4 +111,6 @@
   </a>
   {% endfor %}
 </div>
+</section>
+{% endif %}
 {% endblock %}

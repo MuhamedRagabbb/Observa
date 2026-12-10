@@ -25,7 +25,7 @@ def test_page_shows_version_draft_banner_and_status(client, publish):
     assert 'data-testid="draft-banner"' in html and "pending human review" in html
     assert re.search(r'data-testid="version-label"[^>]*>\s*v1\s*<', html)
     pill = re.search(r'<span[^>]*data-testid="status-pill"[^>]*>', html).group(0)
-    assert "bg-sky-400/10" in pill and "text-sky-100" in pill
+    assert "bg-white/5" in pill and "text-slate-300" in pill
     assert "Pending review" in html
     assert "Observed payment symptoms in payments-service" in html
 
@@ -130,12 +130,10 @@ def test_incident_is_visible_before_final_report_with_english_progress(engine, t
         assert 'data-testid="pending-incident-card"' in index
         assert "Preparing initial and final reports" in index and "F1 · Recovery confirmed" in index
         page = http.get(f"/ui/incidents/{OPEN_ID}").text
-        assert 'data-testid="incident-progress"' in page
-        assert 'data-testid="progress-sidebar"' in page
-        assert 'data-testid="initial-counter"' in page and 'data-testid="final-counter"' in page
+        assert 'data-testid="pipeline"' in page and 'data-testid="incident-progress"' not in page
         assert 'data-testid="live-activity"' in page
         assert "F1 is monitoring recovery" in page
-        assert 'data-step="0" data-state="active"' in page
+        assert 'data-node="F1" data-node-state="live"' in page
         assert "Incident detected" in page
         run = runs / OPEN_ID
         dump(run / "f3" / ".state" / "activity.initial.json", [
@@ -153,7 +151,7 @@ def test_incident_is_visible_before_final_report_with_english_progress(engine, t
         closed = {**resolved(doc), "snapshot_id": "final-ui"}
         dump(reports / OPEN_ID / "incident.json", closed)
         page = http.get(f"/ui/incidents/{OPEN_ID}").text
-        assert 'data-step="1" data-state="active"' in page
+        assert 'data-node="F2" data-node-state="live"' in page
         assert "Incident resolved" in page
         dump(run / "f3" / ".state" / "activity.final.json", [
             {"stage": "f2", "status": "completed", "at": "2026-11-04T11:01:00Z"},
@@ -163,20 +161,20 @@ def test_incident_is_visible_before_final_report_with_english_progress(engine, t
         dump(run / "f3" / ".state" / "correlation.json", {
             "report": {"history": {"phase": "final", "snapshot_id": "final-ui"}}})
         page = http.get(f"/ui/incidents/{OPEN_ID}").text
-        assert 'data-step="2" data-state="active"' in page
+        assert 'data-node="F3" data-node-state="live"' in page
         dump(run / "f3" / "output.json", f3_public())
         page = http.get(f"/ui/incidents/{OPEN_ID}").text
-        assert 'data-step="3" data-state="active"' in page
+        assert 'data-node="F4" data-node-state="live"' in page
         dump(run / "f4" / "output.json", f4_result())
         page = http.get(f"/ui/incidents/{OPEN_ID}").text
-        assert 'data-step="4" data-state="active"' in page
+        assert 'data-node="F7" data-node-state="live"' in page
         assert http.get("/ui/incidents/INC-unknown").status_code == 404
 
 
 def test_published_report_shows_human_review_as_current_step(client, publish):
     html = page(client, publish("payments_v1"))
-    assert 'data-step="4" data-state="done"' in html
-    assert "Human review" in html and 'data-testid="final-counter"' in html
+    assert 'data-node="F7" data-node-state="done"' in html
+    assert 'data-node="F6" data-node-state="human"' in html and 'data-testid="evidence-overview"' in html
     assert 'data-testid="live-activity"' in html
     assert 'data-testid="activity-drawer-toggle"' in html
     assert 'id="activity-drawer" role="dialog" aria-label="Live activity" hidden' in html
@@ -202,7 +200,8 @@ def test_initial_preview_is_read_only_and_final_starts_at_v1(engine, tmp_path):
         assert "Initial report · preliminary" in initial.text
         assert "Observed database symptoms in orders-service" in initial.text
         assert 'data-testid="approve-button"' not in initial.text
-        assert 'data-testid="initial-counter"' in initial.text and '>4/4<' in initial.text
+        assert 'data-testid="initial-counter"' not in initial.text
+        assert "Initial report ready · preparing final" in http.get("/ui").text
         assert initial.text.index('data-testid="progress-sidebar"') > initial.text.index('Executive summary')
         assert 'data-testid="activity-drawer-toggle"' in initial.text
         assert 'id="activity-drawer" role="dialog" aria-label="Live activity" hidden' in initial.text
@@ -223,9 +222,11 @@ def test_initial_preview_is_read_only_and_final_starts_at_v1(engine, tmp_path):
         assert http.get(f"/ui/incidents/{OPEN_ID}/initial").status_code == 200
         final_page = http.get(f"/ui/reports/{record.report_id}").text
         assert 'data-testid="initial-report-link"' in final_page
-        assert 'data-testid="final-counter"' in final_page and '>5/5<' in final_page
+        assert 'data-testid="final-counter"' not in final_page
+        assert 'data-node="F7" data-node-state="done"' in final_page
+        assert 'data-node="F6" data-node-state="human"' in final_page
         assert final_page.index('data-testid="progress-sidebar"') > final_page.index('Executive summary')
-        assert final_page.index('data-testid="progress-sidebar"') < final_page.index('data-testid="initial-counter"')
+        assert final_page.index('data-testid="progress-sidebar"') < final_page.index('data-testid="evidence-overview"')
 
 
 def test_show_all_activity_keeps_older_incident_events(engine, tmp_path):

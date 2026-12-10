@@ -1,0 +1,259 @@
+{% from "_macros.html.j2" import status_pill, signal_badge, collection_state, signal_state, claim_kind, evidence_chip, card, icon, panel_head, action_badge, validation_badge, version_pill, copy_value %}
+    {% call card("Incident snapshot", "snapshot") %}
+    {# Incident snapshot and Cited observations share one glass card: a 1px gradient rim around a dark body with a
+       top highlight, an inner shade at the foot and a faint wash from the top edge in the card's colour (--sig, an
+       RGB triple: slate for the facts, sky/violet/teal for the signals). Every card reads top to bottom: label and
+       status, the figure, then metadata or evidence pinned to the foot. Both rows are a strict three-column grid.
+       Motion (GSAP, the page's one copy): the cards fade up once on load in a short stagger; observation cards tilt
+       a few degrees toward the pointer and their rim and wash brighten. Under reduced motion nothing moves and the
+       light still answers; without GSAP the CSS below lights the cards. The top glow is always on at 40% and powers up to full on hover. #}
+    <style>
+      .glass-rim { background: linear-gradient(to bottom, rgb(255 255 255 / 0.13), rgb(255 255 255 / 0.05) 45%, rgb(255 255 255 / 0.02)); }
+      .glass-hot { background: linear-gradient(to bottom, rgb(var(--sig) / 0.6), rgb(255 255 255 / 0.14) 45%, rgb(255 255 255 / 0.05)); opacity: 0.4; }
+      .glass-body { background: linear-gradient(to bottom, #131418, #0D0E11);
+        box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), inset 0 -18px 28px -22px rgb(0 0 0 / 0.9); }
+      .glass-glow { background: radial-gradient(70% 100% at 50% 0%, rgb(var(--sig) / var(--glow, 0.32)), transparent 72%);
+        opacity: 0.4; transform-origin: 50% 0; }
+      .glass-hair { background: linear-gradient(90deg, transparent, rgb(var(--sig) / 0.55), transparent); }
+      .glass-dot { background: rgb(var(--sig)); box-shadow: 0 0 10px rgb(var(--sig) / 0.7); }
+      [data-obs]:not([data-gsap]) .glass-hot, [data-obs]:not([data-gsap]) .glass-glow { transition: opacity 300ms cubic-bezier(0.16, 1, 0.3, 1), transform 300ms cubic-bezier(0.16, 1, 0.3, 1); }
+      [data-obs]:not([data-gsap]):hover .glass-hot { opacity: 1; }
+      [data-obs]:not([data-gsap]):hover .glass-glow { opacity: 1; transform: scale(1.12); }
+      .live-ring { animation: live-ring 2.4s cubic-bezier(0, 0, 0.2, 1) infinite; }
+      @keyframes live-ring { 0% { transform: scale(1); opacity: 0.7; } 80%, 100% { transform: scale(2.6); opacity: 0; } }
+      @media (prefers-reduced-motion: reduce) { .live-ring { animation: none; opacity: 0; } }
+    </style>
+    {% set rim = "relative h-full rounded-xl p-px glass-rim shadow-[0_16px_32px_-24px_rgb(0_0_0/0.95)]" %}
+    {% set body = "glass-body relative flex h-full flex-col overflow-hidden rounded-[11px] p-5" %}
+    {% set chip_box = "grid h-6 w-6 place-items-center rounded-md border border-white/[0.08] bg-white/[0.03] text-slate-400 shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]" %}
+    {% set label = "inline-flex items-center gap-2 font-inter text-xs font-semibold uppercase tracking-wider text-slate-300" %}
+    {% set figure = "font-inter text-4xl font-bold leading-none tracking-[-0.03em] tabular-nums text-white" %}
+
+    <div class="grid gap-3 md:grid-cols-3">
+      <div data-snap class="min-w-0" style="--sig: 148 163 184; --glow: 0.22">
+        <div class="{{ rim }}"><div class="{{ body }}">
+          <span aria-hidden="true" class="glass-glow pointer-events-none absolute inset-x-0 top-0 h-32"></span>
+          <div class="relative flex h-6 items-center justify-between gap-3">
+            <span class="{{ label }}"><span class="{{ chip_box }}">{{ icon("clock", "h-3.5 w-3.5", "1.6") }}</span>Duration</span>
+          </div>
+          <p data-testid="recorded-duration" class="relative mt-6 {{ figure }} lg:text-2xl xl:text-4xl">{{ highlights.duration or "Ongoing" }}</p>
+          {# Start to end on one track; an incident still open ends in a pulsing ring at "now". #}
+          <div aria-hidden="true" class="relative mt-5 h-5">
+            <span class="absolute inset-x-1 top-1/2 h-px -translate-y-1/2 {{ 'bg-gradient-to-r from-slate-400/50 to-red-400/50' if not o.end_time else 'bg-slate-400/50' }}"></span>
+            <span class="absolute left-0 top-1/2 h-2 w-2 -translate-y-1/2 rounded-full border border-slate-300/80 bg-[#131418]"></span>
+            {% if o.end_time %}<span class="absolute right-0 top-1/2 h-2 w-2 -translate-y-1/2 rounded-full bg-slate-300"></span>
+            {% else %}<span class="absolute right-0 top-1/2 flex h-2 w-2 -translate-y-1/2"><span class="live-ring absolute inset-0 rounded-full bg-red-400/80"></span><span class="relative h-2 w-2 rounded-full bg-red-400/80"></span></span>{% endif %}
+          </div>
+          <div aria-hidden="true" class="relative mt-1.5 flex justify-between font-mono text-[10px] tabular-nums text-slate-500"><span>{{ o.start_time.strftime("%H:%M:%S") }}</span>{% if o.end_time %}<span>{{ o.end_time.strftime("%H:%M:%S") }} UTC</span>{% else %}<span class="uppercase tracking-wider text-red-300/80">Now</span>{% endif %}</div>
+          <p class="relative mt-auto pt-4 font-inter text-xs leading-5 text-slate-400">{{ highlights.incident_state }}</p>
+        </div></div>
+      </div>
+
+      <div data-snap class="min-w-0" style="--sig: 148 163 184; --glow: 0.22">
+        <div class="{{ rim }}"><div class="{{ body }}">
+          <span aria-hidden="true" class="glass-glow pointer-events-none absolute inset-x-0 top-0 h-32"></span>
+          <div class="relative flex h-6 items-center"><span class="{{ label }}"><span class="{{ chip_box }}">{{ icon("server", "h-3.5 w-3.5", "1.6") }}</span>Affected service{{ "" if o.affected_services | length == 1 else "s" }}</span></div>
+          <p class="relative mt-6 {{ figure }} lg:text-2xl xl:text-4xl">{{ "%02d" | format(o.affected_services | length) }}</p>
+          {# How the recorded alerts split across the affected services: one segment per service, in its chip's shade. #}
+          {% set per = namespace(counts={}) %}
+          {% for a in content.alerts.items %}{% set _ = per.counts.update({a.service: per.counts.get(a.service, 0) + 1}) %}{% endfor %}
+          {% set shades = ["bg-slate-200/80", "bg-slate-400/70", "bg-slate-500/60", "bg-slate-600/60"] %}
+          {% set total = content.alerts.items | length %}
+          {% if total and o.affected_services %}
+          <div aria-hidden="true" title="Recorded alerts by service" class="relative mt-5 flex h-5 items-center gap-0.5">
+            {% for svc in o.affected_services %}{% set n = per.counts.get(svc, 0) %}{% if n %}<span class="h-1.5 rounded-[2px] {{ shades[loop.index0 % 4] }}" style="width: {{ '%.2f' | format(n / total * 100) }}%"></span>{% endif %}{% endfor %}
+          </div>
+          {% endif %}
+          <div class="relative mt-auto flex flex-wrap gap-1.5 pt-4">
+            {% for svc in o.affected_services %}<code class="inline-flex max-w-full items-center gap-1.5 break-all rounded-md border border-white/[0.06] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[11px] leading-4 text-slate-300">{% if total %}<span aria-hidden="true" class="h-1.5 w-1.5 shrink-0 rounded-[2px] {{ shades[loop.index0 % 4] }}"></span>{% endif %}{{ svc }}{% if total %}<span class="text-slate-500"><span class="sr-only">, alerts:</span> {{ per.counts.get(svc, 0) }}</span>{% endif %}</code>{% else %}<span class="font-inter text-xs text-slate-400">None recorded</span>{% endfor %}
+          </div>
+        </div></div>
+      </div>
+
+      {% set alerts = content.alerts.items | sort(attribute="timestamp") %}
+      <div data-snap class="min-w-0" style="--sig: 148 163 184; --glow: 0.22">
+        <div class="{{ rim }}"><div class="{{ body }}">
+          <span aria-hidden="true" class="glass-glow pointer-events-none absolute inset-x-0 top-0 h-32"></span>
+          <div class="relative flex h-6 items-center"><span class="{{ label }}"><span class="{{ chip_box }}">{{ icon("bell", "h-3.5 w-3.5", "1.6") }}</span>Alerts recorded</span></div>
+          <p class="relative mt-6 {{ figure }} lg:text-2xl xl:text-4xl">{{ "%02d" | format(highlights.recorded_alerts) }}</p>
+          {% if alerts %}
+          {# One tick per recorded alert on its own time, first to last: colour is the alert's signal, height its severity. #}
+          {% set t0 = alerts[0].timestamp %}
+          {% set span = (alerts[-1].timestamp - t0).total_seconds() %}
+          {% set hues = {"logs": "bg-sky-400/80", "metrics": "bg-violet-400/80", "traces": "bg-teal-400/80"} %}
+          {% set tall = {"critical": "h-5", "high": "h-4", "medium": "h-3", "low": "h-2"} %}
+          <div aria-hidden="true" title="Recorded alerts by time, first to last; height is severity" class="relative mt-5 h-5">
+            <span class="absolute inset-x-0 bottom-0 h-px bg-white/[0.08]"></span>
+            <div class="absolute inset-x-1.5 bottom-0 top-0">
+              {% for a in alerts %}
+              {% set x = ((a.timestamp - t0).total_seconds() / span * 100) if span > 0 else ((loop.index0 + 0.5) / loop.length * 100) %}
+              <span class="absolute bottom-0 w-[3px] -translate-x-1/2 rounded-t-[1px] {{ hues.get(a.signal_type, 'bg-slate-400/80') }} {{ tall.get(a.severity, 'h-2') }}" style="left: {{ '%.2f' | format(x) }}%"></span>
+              {% endfor %}
+            </div>
+          </div>
+          <div aria-hidden="true" class="relative mt-1.5 flex justify-between font-mono text-[10px] tabular-nums text-slate-500"><span>{{ alerts[0].timestamp.strftime("%H:%M:%S") }}</span>{% if span > 0 %}<span>{{ alerts[-1].timestamp.strftime("%H:%M:%S") }} UTC</span>{% endif %}</div>
+          {% endif %}
+          <p class="relative mt-auto pt-4 font-inter text-xs leading-5 text-slate-400">{{ highlights.grouped_alerts }} grouped by F1</p>
+        </div></div>
+      </div>
+    </div>
+
+    {# Cited observations: three equal cards. The claim is parsed in place: its first figure becomes the headline with
+       its unit beneath; quoted or snake_case names and a one-word Error/Exception parenthetical become code pills
+       (error types in muted red); the rest becomes a subtitle after the service. The full claim stays as sr-only text and
+       as the body's tooltip. Evidence chips are snapshot-local (data-ref-*), so the shared chip tests are untouched. #}
+    {% set stops = ["over", "in", "for", "at", "from", "during", "with", "across", "on", "within", "per", "by", "and", "since", "after", "before", "to", "of"] %}
+    {% set sigs = {"logs": "56 189 248", "metrics": "167 139 250", "traces": "45 212 191"} %}
+    <div class="mt-8 border-t border-white/[0.08] pt-6">
+      {% call panel_head("Cited observations", "eye", tag="h3", size="sub", rule=False) %}<a href="#findings" class="group/all inline-flex items-center gap-1.5 font-inter text-xs font-medium text-slate-400 transition-colors duration-200 hover:text-white focus-visible:text-white focus-visible:underline">All findings<span aria-hidden="true" class="transition-transform duration-200 group-hover/all:translate-x-0.5">→</span></a>{% endcall %}
+      <div class="mt-4 grid gap-3 md:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
+        {% for signal in highlights.signals %}
+        {% set state = "complete" if signal.status in ("completed", "complete") else (signal.status or "unknown") | replace("_", " ") %}
+        <div data-testid="signal-highlight" data-obs class="min-w-0 font-inter [perspective:900px]" style="--sig: {{ sigs.get(signal.name, '148 163 184') }}">
+          <div data-obs-surface class="{{ rim }}">
+            <span aria-hidden="true" class="glass-hot pointer-events-none absolute inset-0 rounded-xl"></span>
+            <div class="{{ body }}">
+              <span aria-hidden="true" class="glass-glow pointer-events-none absolute inset-x-0 top-0 h-32"></span>
+              <span aria-hidden="true" class="glass-hair pointer-events-none absolute inset-x-8 top-0 h-px"></span>
+
+              <div class="relative flex h-6 items-center justify-between gap-3">
+                <span data-signal="{{ signal.name }}" class="inline-flex items-center gap-2.5 text-sm font-bold uppercase tracking-wide text-white"><span aria-hidden="true" class="glass-dot h-2 w-2 shrink-0 rounded-full"></span>{{ signal.name or "unknown" }}</span>
+                <span class="shrink-0 font-mono text-[10px] uppercase tracking-wider {{ 'text-slate-500' if state == 'complete' else 'text-slate-300' }}">{{ state }}</span>
+              </div>
+
+              {% if signal.finding %}
+              {% set claim = signal.finding.claim %}
+              {#- Words, with a quoted phrase ('POST /payments/charge') kept as one token. -#}
+              {% set tk = namespace(out=[], buf=[]) %}
+              {% for w in claim.split() %}
+                {% set tail = w.rstrip(",.;:)") %}
+                {% if tk.buf %}{% set tk.buf = tk.buf + [w] %}{% if tail.endswith("'") or tail.endswith('"') %}{% set tk.out = tk.out + [tk.buf | join(" ")] %}{% set tk.buf = [] %}{% endif %}
+                {% elif (w.startswith("'") or w.startswith('"')) and not (tail | length > 1 and (tail.endswith("'") or tail.endswith('"'))) %}{% set tk.buf = [w] %}
+                {% else %}{% set tk.out = tk.out + [w] %}{% endif %}
+              {% endfor %}
+              {% set words = tk.out + ([tk.buf | join(" ")] if tk.buf else []) %}
+              {% set fx = namespace(num=none, unit=[], done=false, ids=[], rest=[]) %}
+              {% for w in words %}
+                {% set bare = w.strip(",.;:'\"()") %}
+                {% set quoted = w.startswith("'") or w.startswith('"') %}
+                {% set paren1 = w.startswith("(") and w.rstrip(",.;:").endswith(")") %}
+                {% if bare and (quoted or ("_" in bare and not w.startswith("("))) and bare not in fx.ids %}{% set fx.ids = fx.ids + [bare] %}{% endif %}
+                {% if fx.num is none %}
+                  {% if bare and bare.rstrip("%").replace(".", "", 1).isdigit() %}{% set fx.num = bare %}{% endif %}
+                {% elif not fx.done %}
+                  {% if w.startswith("(") %}{% set fx.done = true %}{% if not paren1 %}{% set fx.rest = [w] %}{% endif %}
+                  {% elif quoted %}
+                  {% elif bare in stops and fx.unit[:1] != ["vs"] %}{% set fx.done = true %}{% set fx.rest = [w] %}
+                  {% else %}{% set fx.unit = fx.unit + [bare] %}{% if w.endswith(",") or w.endswith(".") or w.endswith(";") %}{% set fx.done = true %}{% endif %}{% endif %}
+                {% else %}
+                  {% if quoted %}{% if fx.rest and fx.rest[-1] in stops %}{% set fx.rest = fx.rest[:-1] %}{% endif %}
+                  {% elif not paren1 %}{% set fx.rest = fx.rest + [w] %}{% endif %}
+                {% endif %}
+              {% endfor %}
+              {% set aside = claim.split("(", 1)[1].split(")", 1)[0] if "(" in claim and ")" in claim else "" %}
+              {% if aside and " " not in aside and (aside.endswith("Error") or aside.endswith("Exception")) and aside not in fx.ids %}{% set fx.ids = fx.ids + [aside] %}{% endif %}
+              {% set service = words[0] if words and words[0] in o.affected_services else "" %}
+              {% set rest = (fx.rest | join(" ")).strip(" ,;.") %}
+              <div class="relative mt-6" title="{{ claim }}">
+                <p class="sr-only">{{ claim }}</p>
+                {% if fx.num %}
+                {#- A long decimal reads to two places (0.1995… → 0.20); the exact value is in the tooltip. -#}
+                {% set shown = fx.num if ("." not in fx.num or fx.num.endswith("%") or (fx.num.split(".")[1] | length) <= 2) else ("%.2f" | format(fx.num | float)) %}
+                <p aria-hidden="true" class="{{ figure }} break-all"{% if shown != fx.num %} title="{{ fx.num }}"{% endif %}>{{ shown }}</p>
+                {% if fx.unit %}<p aria-hidden="true" class="mt-2 text-sm font-medium leading-5 text-slate-300">{{ fx.unit | join(" ") }}</p>{% endif %}
+                {% else %}
+                <p aria-hidden="true" class="text-sm leading-6 text-slate-300">{{ claim }}</p>
+                {% endif %}
+                {% if fx.num and (service or rest) %}
+                <p aria-hidden="true" class="mt-3 text-xs leading-5 text-slate-400">{% if service %}<span class="font-medium text-slate-300">{{ service }}</span>{% endif %}{% if service and rest %}<span class="mx-1.5 text-slate-600">/</span>{% endif %}{{ rest }}</p>
+                {% endif %}
+                {% if fx.ids %}
+                <p aria-hidden="true" class="mt-4 flex min-w-0 flex-wrap gap-2">{% for id in fx.ids %}{% set err = id.endswith('Error') or id.endswith('Exception') %}<code title="{{ id }}" class="block min-w-0 max-w-full truncate rounded-md px-1.5 py-0.5 font-mono text-[11px] leading-4 {{ 'bg-red-500/10 text-rose-300' if err else 'border border-white/[0.06] bg-white/[0.04] text-slate-300' }}">{{ id }}</code>{% endfor %}</p>
+                {% endif %}
+              </div>
+
+              <div class="relative mt-auto pt-5"><div class="flex items-end justify-between gap-3 border-t border-white/[0.06] pt-4">
+                <div class="flex min-w-0 flex-wrap gap-1.5">
+                {% for link in signal.finding.evidence_links if link.evidence_id in signal.evidence_ids %}{% if loop.index <= 2 %}
+                {% set ref = "valid" if link.reference_valid is sameas true else ("invalid" if link.reference_valid is sameas false else "unresolved") %}
+                {% set mark = "bg-emerald-400" if ref == "valid" and link.relation == "supports" else ("bg-red-400/80" if ref == "valid" and link.relation == "contradicts" else "bg-slate-500") %}
+                  <span data-ref-relation="{{ link.relation }}" data-ref-state="{{ ref }}" title="{{ link.evidence_id }} · {{ link.relation }} · {{ link.support_status }} · reference {{ ref }}" class="inline-flex max-w-full cursor-default items-center gap-1.5 rounded-md border {{ 'border-white/10' if ref == 'valid' else 'border-dashed border-slate-500/60' }} bg-white/[0.03] px-2 py-1 text-[11px] leading-none text-slate-400 transition-colors duration-200 hover:border-white/20 hover:text-slate-200"><span aria-hidden="true" class="h-1.5 w-1.5 shrink-0 rounded-[1px] {{ mark }}"></span><span class="truncate font-mono text-slate-300">{{ link.evidence_id.split("/")[-1] }}</span><span class="shrink-0">{{ link.relation | replace("_", " ") if ref == "valid" else ref }}</span></span>
+                {% endif %}{% endfor %}
+                </div>
+              </div></div>
+              {% else %}
+              <div class="relative flex flex-1 flex-col items-center justify-center py-6 text-center">
+                <svg aria-hidden="true" class="h-[72px] w-[72px]" viewBox="0 0 72 72" fill="none">
+                  <defs><linearGradient id="radar-sweep-{{ loop.index }}" x1="36" y1="36" x2="36" y2="6" gradientUnits="userSpaceOnUse"><stop stop-color="rgb({{ sigs.get(signal.name, '148 163 184') }})" stop-opacity="0"/><stop offset="1" stop-color="rgb({{ sigs.get(signal.name, '148 163 184') }})" stop-opacity="0.35"/></linearGradient></defs>
+                  <circle cx="36" cy="36" r="30" stroke="rgb(255 255 255 / 0.10)"/>
+                  <circle cx="36" cy="36" r="20" stroke="rgb(255 255 255 / 0.08)"/>
+                  <circle cx="36" cy="36" r="10" stroke="rgb(255 255 255 / 0.07)"/>
+                  <path d="M36 6v60M6 36h60" stroke="rgb(255 255 255 / 0.05)"/>
+                  <path d="M36 36 36 6A30 30 0 0 1 57.2 14.8Z" fill="url(#radar-sweep-{{ loop.index }})"/>
+                  <path d="M36 36 57.2 14.8" stroke="rgb({{ sigs.get(signal.name, '148 163 184') }} / 0.55)" stroke-linecap="round"/>
+                  <circle cx="36" cy="36" r="2" fill="rgb(255 255 255 / 0.35)"/>
+                </svg>
+                <p class="mt-4 text-sm font-medium text-slate-300">No data available</p>
+                <p class="mt-1 max-w-[16rem] text-xs leading-5 text-slate-500">No supported {{ signal.name or "signal" }} observations were cited for this incident.</p>
+              </div>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    <script>
+      document.addEventListener("DOMContentLoaded", () => {
+        /* Reuses the page's one GSAP (base.html.j2 loads it for the pipeline wires), fetched here only if nothing asked yet.
+           Entrance: the six cards fade up once in a short stagger, only if GSAP is ready while the page is still fresh,
+           so cards never vanish after they have been seen. Hover (fine pointers): observation cards tilt up to 4deg
+           toward the pointer; rim and wash brighten. Reduced motion: no entrance, no tilt; the light still answers. */
+        const snaps = [...document.querySelectorAll("[data-snap], [data-obs]")];
+        const cards = [...document.querySelectorAll("[data-obs]")];
+        if (!snaps.length) return;
+        const born = performance.now();
+        const run = () => gsap.matchMedia().add({ motion: "(prefers-reduced-motion: no-preference)", still: "(prefers-reduced-motion: reduce)" }, (ctx) => {
+          if (ctx.conditions.motion && performance.now() - born < 1200) {
+            gsap.from(snaps, { opacity: 0, y: 10, duration: 0.6, ease: "power3.out", stagger: 0.06, clearProps: "opacity,transform" });
+          }
+          if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+          const offs = cards.map((card) => {
+            card.setAttribute("data-gsap", "");
+            const surface = card.querySelector("[data-obs-surface]");
+            const light = gsap.timeline({ paused: true, defaults: { duration: 0.35, ease: "power2.out" } })
+              .to(card.querySelector(".glass-hot"), { opacity: 1 }, 0)
+              .to(card.querySelector(".glass-glow"), { opacity: 1, scale: 1.12 }, 0);
+            const rx = gsap.quickTo(surface, "rotationX", { duration: 0.5, ease: "power3.out" });
+            const ry = gsap.quickTo(surface, "rotationY", { duration: 0.5, ease: "power3.out" });
+            const move = (e) => {
+              if (!ctx.conditions.motion) return;
+              const b = card.getBoundingClientRect();
+              rx(((e.clientY - b.top) / b.height - 0.5) * -6);
+              ry(((e.clientX - b.left) / b.width - 0.5) * 8);
+            };
+            const enter = () => light.play();
+            const leave = () => { rx(0); ry(0); light.reverse(); };
+            card.addEventListener("pointerenter", enter);
+            card.addEventListener("pointermove", move);
+            card.addEventListener("pointerleave", leave);
+            return () => {
+              card.removeEventListener("pointerenter", enter); card.removeEventListener("pointermove", move);
+              card.removeEventListener("pointerleave", leave); card.removeAttribute("data-gsap"); light.revert(); gsap.set(surface, { clearProps: "transform" });
+            };
+          });
+          return () => offs.forEach((f) => f());
+        });
+        if (window.gsap) return run();
+        let tag = document.querySelector('script[src*="gsap@3.13.0"]');
+        if (!tag) { tag = document.createElement("script"); tag.src = "https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"; document.head.append(tag); }
+        tag.addEventListener("load", run, { once: true });
+      });
+    </script>
+    {% if highlights.first_action %}
+    <div class="mt-5 flex flex-col gap-2 rounded-lg border border-emerald-300/15 bg-emerald-300/[0.04] px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-5">
+      <div class="min-w-0"><p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-200">First ranked action · {{ highlights.first_action.action_type }} · {{ highlights.first_action.validation }}</p><p class="mt-1.5 text-[13px] leading-6 text-slate-100">{{ highlights.first_action.action }}</p></div>
+      <a href="#recommendations" class="shrink-0 text-xs font-medium text-emerald-200 hover:text-white focus-visible:underline">Review rationale →</a>
+    </div>
+    {% endif %}
+    {% endcall %}

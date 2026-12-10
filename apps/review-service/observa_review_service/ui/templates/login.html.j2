@@ -2,24 +2,171 @@
 {% from "_macros.html.j2" import icon %}
 {% block title %}Sign in · OBSERVA review{% endblock %}
 {% block content %}
-<div class="mx-auto mt-10 max-w-md sm:mt-16">
-  <div class="rounded-2xl border border-white/10 bg-slate-900/40 shadow-[0_24px_48px_-24px_rgb(0_0_0/0.8)] backdrop-blur-xl p-8 sm:p-10">
-    <h1 class="font-serif text-[2rem] font-semibold leading-tight text-slate-50">Reviewer sign-in</h1>
-    <p class="mt-1.5 text-sm leading-6 text-slate-400">Paste your reviewer token. It is checked against a stored hash and never saved in the browser.</p>
-    {% if not configured %}
-    <p data-testid="login-unconfigured" class="mt-5 flex gap-2.5 rounded-lg border border-amber-500/35 bg-amber-500/[0.07] px-3.5 py-3 text-sm leading-6 text-amber-100">{{ icon("warning", "mt-1 h-4 w-4 text-amber-400") }}<span>Reviewer sign-in is not configured: install F6 and create <code class="font-mono text-xs">apps/review-service/reviewers.json</code> from <code class="font-mono text-xs">reviewers.example.json</code>.</span></p>
-    {% else %}
-    {% if error %}
-    <p data-testid="login-error" role="alert" class="mt-5 flex gap-2.5 rounded-lg border border-rose-500/40 bg-rose-500/[0.08] px-3.5 py-3 text-sm text-rose-100">{{ icon("x", "mt-0.5 h-4 w-4 text-rose-400") }}<span>{{ error }}</span></p>
-    {% endif %}
-    <form method="post" action="/ui/login" class="mt-6 flex flex-col gap-2">
-      <label for="token" class="text-xs font-medium text-slate-300">Reviewer token</label>
-      <input id="token" name="token" type="password" autocomplete="current-password" required
-             class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 font-mono text-sm text-slate-100 transition duration-150 ease-out placeholder:text-slate-600 hover:border-slate-600 focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30">
-      <input type="hidden" name="next" value="{{ next or '/ui' }}">
-      <button type="submit" class="mt-4 rounded-lg bg-sky-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition duration-150 ease-out hover:bg-sky-400 active:bg-sky-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900">Sign in</button>
-    </form>
+{# Verify-code composition (UberDesigner "Verify Code"), two-tone: a dark-slate glass card with a lit top edge,
+   recessed near-black code cells split 3 - 3, and a slightly lighter footer strip holding the security note and
+   the white action pill. The real <input> stays in the form (paste, password managers, no-JS all work); with
+   JavaScript it becomes transparent over the cells, which mirror its characters. Tokens can be longer than six
+   characters, so once they overflow the cells show the last six and the count below gives the full length. #}
+<div class="mx-auto mt-10 max-w-[34rem] sm:mt-[14vh]">
+  <div id="login-card" class="login-card relative overflow-hidden rounded-[1.75rem]">
+    <div class="relative px-7 pb-7 pt-8 sm:px-9 sm:pt-9">
+      <h1 class="text-[17px] font-semibold leading-6 tracking-[-0.01em] text-[#ECECEF]">Reviewer sign-in</h1>
+      <p class="mt-0.5 text-[13px] leading-5 text-[#8B8C94]">Paste your reviewer token</p>
+      {% if not configured %}
+      <p data-testid="login-unconfigured" class="mt-6 flex gap-2.5 rounded-xl border border-amber-500/35 bg-amber-500/[0.07] px-3.5 py-3 text-sm leading-6 text-amber-100">{{ icon("warning", "mt-1 h-4 w-4 text-amber-400") }}<span>Reviewer sign-in is not configured: install F6 and create <code class="font-mono text-xs">apps/review-service/reviewers.json</code> from <code class="font-mono text-xs">reviewers.example.json</code>.</span></p>
+      {% else %}
+      {% if error %}
+      <p data-testid="login-error" role="alert" class="mt-6 flex gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/[0.08] px-3.5 py-3 text-sm text-rose-100">{{ icon("x", "mt-0.5 h-4 w-4 text-rose-400") }}<span>{{ error }}</span></p>
+      {% endif %}
+      <form method="post" action="/ui/login" id="login-form" class="mt-6">
+        <label for="token" class="sr-only">Reviewer token</label>
+        <div id="token-field" class="relative">
+          <input id="token" name="token" type="password" autocomplete="current-password" required spellcheck="false" autocapitalize="off"
+                 class="token-input w-full rounded-xl px-4 py-3.5 font-mono text-base text-[#ECECEF] placeholder:text-[#55565E] focus:outline-none">
+          <div id="token-cells" aria-hidden="true" class="pointer-events-none hidden items-center justify-between gap-2 sm:gap-2.5"></div>
+        </div>
+        <p id="token-count" aria-hidden="true" class="mt-3 hidden font-mono text-[11px] text-[#6B6C74]"></p>
+        <input type="hidden" name="next" value="{{ next or '/ui' }}">
+      </form>
+      {% endif %}
+    </div>
+    {% if configured %}
+    <div class="login-footer relative flex items-center justify-between gap-4 px-7 py-4 sm:px-9">
+      <div class="flex min-w-0 items-center gap-3">
+        <span class="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/10 bg-white/5 text-gray-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
+          <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="5" y="10.5" width="14" height="10" rx="2.5"/>
+            <path d="M8.5 10.5V7.75a3.5 3.5 0 017 0v2.75"/>
+            <path d="M12 14.75v1.75"/>
+          </svg>
+        </span>
+        <span class="flex min-w-0 flex-col gap-0.5">
+          <span class="text-[13px] font-semibold leading-tight text-white">Security check</span>
+          <span class="truncate font-mono text-[11px] leading-tight text-gray-500">Hashed on the server • session only</span>
+        </span>
+      </div>
+      <button id="sign-in" type="submit" form="login-form"
+              class="shrink-0 cursor-pointer rounded-full bg-[#F4F4F6] px-6 py-2.5 text-sm font-semibold text-[#030304] shadow-[inset_0_-2px_0_rgb(0_0_0/0.10),0_6px_18px_-8px_rgb(255_255_255/0.30)] transition duration-200 ease-out hover:bg-white active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8CE6BE] focus-visible:ring-offset-2 focus-visible:ring-offset-[#1C1D22] disabled:cursor-not-allowed disabled:bg-[#2A2B30] disabled:text-[#6B6C74] disabled:shadow-none disabled:active:scale-100">Sign in</button>
+    </div>
     {% endif %}
   </div>
 </div>
+<style>
+  /* Card: dark-slate glass lit from above. The inset line is the lit top edge; ::before adds a thin bright
+     streak across the middle of that edge and ::after a soft wash of light falling into the card. */
+  .login-card {
+    font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+    background: #17181C; border: 1px solid rgb(255 255 255 / 0.05);
+    box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.10), 0 20px 40px -10px rgb(0 0 0 / 0.70);
+  }
+  .login-card::before {
+    content: ""; position: absolute; top: 0; left: 18%; right: 18%; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.45), transparent);
+  }
+  .login-card::after {
+    content: ""; position: absolute; inset: 0 0 auto 0; height: 9rem; pointer-events: none;
+    background: radial-gradient(60% 100% at 50% 0%, rgb(255 255 255 / 0.05), transparent 70%);
+  }
+  .login-card > * { position: relative; z-index: 1; }
+  /* Footer: a slightly lighter strip; a dark line over a lit hairline reads as an engraved divider. */
+  .login-footer {
+    background: #1C1D22; border-top: 1px solid rgb(255 255 255 / 0.10);
+    box-shadow: 0 -1px 0 rgb(0 0 0 / 0.35);
+  }
+  /* The plain input (no-JS fallback) uses the same recessed treatment as the cells. */
+  .token-input {
+    background: #0F1013; border: 1px solid rgb(255 255 255 / 0.03);
+    box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.5), 0 1px 0 rgb(255 255 255 / 0.04);
+    transition: border-color 200ms var(--ease-out), box-shadow 200ms var(--ease-out);
+  }
+  .token-input:focus { border-color: #8CE6BE; box-shadow: 0 0 12px rgb(140 230 190 / 0.2), inset 0 0 8px rgb(140 230 190 / 0.1); }
+</style>
+{% if configured %}
+<style>
+  #token-field.seg-ready #token-cells { display: flex; }
+  #token-field.seg-ready #token { position: absolute; inset: 0; z-index: 1; opacity: 0; cursor: text; }
+  /* Cells: dark charcoal, a shade below the card, pressed in. The inset shadow darkens the top inner edge and
+     the 1px outer highlight under the cell catches light on the lip, which is what sells the recess. */
+  .key-cell {
+    position: relative; flex: 1 1 0; max-width: 3.75rem; aspect-ratio: 1 / 1.08; display: grid; place-items: center; border-radius: 12px;
+    background: #0F1013; border: 1px solid rgb(255 255 255 / 0.03);
+    box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.5), 0 1px 0 rgb(255 255 255 / 0.04);
+    font-family: "Geist", "Inter", ui-sans-serif, sans-serif; font-size: 1.75rem; font-weight: 300; line-height: 1;
+    font-variant-numeric: tabular-nums; color: #ECECEF;
+    transition: border-color 220ms var(--ease-out), box-shadow 260ms var(--ease-out);
+  }
+  .key-cell .key-char { animation: key-in 180ms var(--ease-out); }
+  .seg-focus .key-cell[data-current="true"] {
+    border-color: #8CE6BE;
+    box-shadow: 0 0 12px rgb(140 230 190 / 0.2), inset 0 0 8px rgb(140 230 190 / 0.1);
+  }
+  /* Caret: centred in an empty current cell; beside the character when the current cell is already filled
+     (a token longer than the cells), so it never disappears while the field has focus. */
+  .seg-focus .key-cell[data-current="true"]::before {
+    content: ""; position: absolute; top: 30%; left: calc(50% - 1px); width: 2px; height: 40%; border-radius: 2px;
+    background: #8CE6BE; animation: caret 1s steps(2, start) infinite;
+  }
+  .seg-focus .key-cell[data-current="true"][data-filled="true"]::before { left: calc(50% + 0.42em); }
+  .key-gap { flex: none; padding: 0 2px; font-family: "Inter", sans-serif; font-size: 1.1rem; line-height: 1; color: #4A4B52; }
+  @keyframes key-in { from { transform: translateY(3px); opacity: 0; } }
+  @keyframes caret { to { visibility: hidden; } }
+  @media (prefers-reduced-motion: reduce) {
+    .key-cell .key-char { animation: none; }
+    .seg-focus .key-cell[data-current="true"]::before { animation: none; }
+  }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+<script>
+  (() => {
+    const field = document.getElementById("token-field");
+    const input = document.getElementById("token");
+    const cells = document.getElementById("token-cells");
+    const count = document.getElementById("token-count");
+    const submit = document.getElementById("sign-in");
+    const SLOTS = 6;
+    for (let i = 0; i < SLOTS; i++) {
+      if (i === SLOTS / 2) { const gap = document.createElement("span"); gap.className = "key-gap"; gap.textContent = "-"; cells.append(gap); }
+      const cell = document.createElement("span"); cell.className = "key-cell"; cells.append(cell);
+    }
+    const slots = cells.querySelectorAll(".key-cell");
+    const shown = [];
+    const render = () => {
+      const value = input.value;
+      const n = value.length;
+      const visible = n > SLOTS ? value.slice(n - SLOTS) : value;
+      slots.forEach((cell, i) => {
+        const ch = visible[i] || "";
+        if (shown[i] !== ch) {
+          cell.replaceChildren();
+          if (ch) { const span = document.createElement("span"); span.className = "key-char"; span.textContent = ch; cell.append(span); }
+          shown[i] = ch;
+        }
+        cell.dataset.filled = String(ch !== "");
+        cell.dataset.current = String(i === Math.min(n, SLOTS - 1));
+      });
+      count.textContent = n === 0 ? "Waiting for your token"
+        : n + (n === 1 ? " character" : " characters") + " entered" + (n > SLOTS ? " · showing the last " + SLOTS : "");
+      submit.disabled = n === 0;
+    };
+    field.classList.add("seg-ready");
+    count.classList.remove("hidden");
+    input.addEventListener("input", render);
+    input.addEventListener("change", render);
+    input.addEventListener("focus", () => { field.classList.add("seg-focus"); render(); });
+    input.addEventListener("blur", () => field.classList.remove("seg-focus"));
+    render();
+    input.focus();
+
+    // Entrance: the card fades up, then the cells (and the dash) settle in one after another. Skipped when
+    // GSAP did not load or the reader prefers reduced motion; the page is fully visible either way.
+    if (window.gsap) {
+      gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
+        gsap.timeline({ defaults: { ease: "power2.out" } })
+          .from("#login-card", { autoAlpha: 0, y: 14, duration: 0.55 })
+          .from(cells.children, { autoAlpha: 0, y: 8, duration: 0.4, stagger: 0.05 }, "-=0.3");
+      });
+    }
+  })();
+</script>
+{% endif %}
 {% endblock %}

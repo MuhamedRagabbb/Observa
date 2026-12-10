@@ -1,0 +1,141 @@
+{% from "_macros.html.j2" import status_pill, signal_badge, collection_state, signal_state, claim_kind, evidence_chip, card, icon, panel_head, action_badge, validation_badge, version_pill, copy_value %}
+    {# ---- Recommendations ------------------------------------------------- #}
+    {% set recs = content.recommendations %}
+    {% call card("Recommendations", "recommendations") %}
+    {% if recs.status == "unavailable" %}
+    <p class="text-sm text-slate-400">Recommendations are unavailable for this version.</p>
+    {% elif recs.status == "no_validated_remediation" %}
+    <p class="recess mb-4 rounded-lg px-4 py-3 text-sm text-slate-300">No validated remediation is proposed.</p>
+    {% endif %}
+    {#- A priority stack. Ranked actions sit on one spine: each row has a rank node (the first lit emerald, the spine
+        fading from it), a bold action, code-style type and validation badges, the rationale, any caveat and the
+        evidence it cites. Rows are not boxed; a gradient hairline separates them, and hovering lifts a glass surface
+        whose light follows the pointer. Options F4 considered but did not rank fold away under "Also considered",
+        smaller and quieter, with no rank (open by default when nothing is ranked). -#}
+    <style>
+      .rec-stack { position: relative; }
+      .rec-row { position: relative; isolation: isolate; display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); column-gap: 1.25rem; padding: 1.5rem 0; }
+      .rec-row + .rec-row::before { content: ""; position: absolute; top: 0; left: 3.75rem; right: 0; height: 1px;
+        background: linear-gradient(90deg, rgb(255 255 255 / 0.10), rgb(255 255 255 / 0.04) 60%, transparent); }
+      /* Hover surface: lifted glass, lit where the pointer is (--mx/--my, eased by GSAP when present). */
+      .rec-glass { position: absolute; inset: 6px -14px; z-index: -1; border-radius: 14px; opacity: 0; pointer-events: none;
+        background: radial-gradient(380px circle at var(--mx, 30%) var(--my, 50%), rgb(255 255 255 / 0.06), transparent 70%),
+          linear-gradient(180deg, rgb(255 255 255 / 0.025), rgb(255 255 255 / 0.01));
+        box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), inset 0 0 0 1px rgb(255 255 255 / 0.05), 0 18px 36px -24px rgb(0 0 0 / 0.9);
+        transition: opacity 300ms var(--ease-out); }
+      .rec-row:hover .rec-glass, .rec-row:focus-within .rec-glass { opacity: 1; }
+      /* The first-ranked action carries a soft emerald light from its node: emphasis without a box. */
+      .rec-top::after { content: ""; position: absolute; z-index: -2; left: -60px; top: -40px; width: 320px; height: 220px; pointer-events: none;
+        background: radial-gradient(closest-side, rgb(52 211 153 / 0.075), transparent); }
+      /* The rank node and the spine that runs from it to the next node. */
+      .rec-node { position: relative; z-index: 1; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 9999px;
+        font: 600 15px/1 Inter, ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: rgb(203 213 225);
+        background: linear-gradient(180deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.02)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), inset 0 0 0 1px rgb(255 255 255 / 0.09);
+        transition: color 300ms var(--ease-out), box-shadow 300ms var(--ease-out); }
+      .rec-row:hover .rec-node { color: #fff; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), inset 0 0 0 1px rgb(255 255 255 / 0.18), 0 0 18px -4px rgb(148 163 184 / 0.45); }
+      .rec-top .rec-node { color: rgb(209 250 229); background: linear-gradient(180deg, rgb(52 211 153 / 0.18), rgb(52 211 153 / 0.05));
+        box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), inset 0 0 0 1px rgb(52 211 153 / 0.45), 0 0 20px -6px rgb(52 211 153 / 0.65); }
+      .rec-top:hover .rec-node { color: #fff; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 0 0 1px rgb(110 231 183 / 0.7), 0 0 28px -4px rgb(52 211 153 / 0.85); }
+      .rec-spine { position: absolute; left: calc(1.25rem - 0.5px); top: calc(1.5rem + 2.5rem + 6px); bottom: calc(-1.5rem + 6px); width: 1px; transform-origin: top;
+        background: linear-gradient(180deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.05)); }
+      .rec-top .rec-spine { background: linear-gradient(180deg, rgb(52 211 153 / 0.55), rgb(255 255 255 / 0.08)); }
+      /* Also considered: a quiet disclosure under the stack. */
+      .rec-more > summary { list-style: none; }
+      .rec-more > summary::-webkit-details-marker { display: none; }
+      .rec-alt + .rec-alt { border-top: 1px solid rgb(255 255 255 / 0.05); }
+      @media (max-width: 639px) {
+        .rec-row { grid-template-columns: 2rem minmax(0, 1fr); column-gap: 0.875rem; }
+        .rec-row + .rec-row::before { left: 2.875rem; }
+        .rec-node { width: 2rem; height: 2rem; font-size: 13px; }
+        .rec-spine { left: calc(1rem - 0.5px); top: calc(1.5rem + 2rem + 6px); }
+        .rec-glass { inset: 6px -10px; }
+      }
+      @media (prefers-reduced-motion: reduce) { .rec-glass, .rec-node { transition: none; } }
+    </style>
+    {% macro rec_row(r, last) %}
+    <li data-rec data-validation="{{ r.validation }}" class="rec-row group {{ 'rec-top' if r.rank == 1 else '' }}">
+      <span class="rec-glass" aria-hidden="true"></span>
+      {% if not last %}<span class="rec-spine" data-rec-spine aria-hidden="true"></span>{% endif %}
+      <span class="rec-node" data-rec-node><span class="sr-only">Rank </span>{{ r.rank }}</span>
+      <div class="min-w-0 font-inter">
+        <h3 class="pt-0.5 text-base sm:pt-1.5 sm:text-[17px] font-bold leading-7 tracking-[-0.015em] text-white [overflow-wrap:anywhere] [text-wrap:pretty]">{{ r.action }}</h3>
+        <div class="mt-2.5 flex flex-wrap items-center gap-1.5">{{ action_badge(r.action_type) }}{{ validation_badge(r.validation) }}</div>
+        <p class="mt-3.5 max-w-[68ch] text-sm leading-[1.7] text-slate-300 [overflow-wrap:anywhere]">{{ r.rationale }}</p>
+        {% if r.risk_or_caveat %}<p class="mt-2 flex max-w-[68ch] items-start gap-2 text-[13px] leading-6 text-slate-400">{{ icon("info", "mt-1 h-3.5 w-3.5 shrink-0 text-slate-400") }}<span><span class="text-slate-300">Caveat:</span> {{ r.risk_or_caveat }}</span></p>{% endif %}
+        {% if r.evidence_links %}<div class="mt-4 flex flex-wrap items-center gap-2"><span class="mr-0.5 text-xs text-slate-400">Evidence</span>{% for l in r.evidence_links %}{{ evidence_chip(l) }}{% endfor %}</div>{% endif %}
+      </div>
+    </li>
+    {% endmacro %}
+    {% macro alt_row(r) %}
+    <li data-validation="{{ r.validation }}" class="rec-alt py-4 font-inter">
+      <p class="text-[14.5px] font-semibold leading-6 tracking-[-0.01em] text-slate-200 [overflow-wrap:anywhere]">{{ r.action }}</p>
+      <div class="mt-2 flex flex-wrap items-center gap-1.5">{{ action_badge(r.action_type) }}{{ validation_badge(r.validation) }}</div>
+      <p class="mt-2.5 max-w-[68ch] text-[13px] leading-[1.65] text-slate-400 [overflow-wrap:anywhere]">{{ r.rationale }}</p>
+      {% if r.risk_or_caveat %}<p class="mt-1.5 max-w-[68ch] text-[13px] leading-6 text-slate-500"><span class="text-slate-400">Caveat:</span> {{ r.risk_or_caveat }}</p>{% endif %}
+      {% if r.evidence_links %}<div class="mt-3 flex flex-wrap gap-2">{% for l in r.evidence_links %}{{ evidence_chip(l) }}{% endfor %}</div>{% endif %}
+    </li>
+    {% endmacro %}
+    {% if recs.ranked %}
+    <ol class="rec-stack -mt-2 {{ '' if recs.other_options else '-mb-3' }}" data-rec-stack>{% for r in recs.ranked %}{{ rec_row(r, loop.last) }}{% endfor %}</ol>
+    {% endif %}
+    {% if recs.other_options %}
+    <details class="rec-more group/more {{ 'mt-2 border-t border-white/[0.06]' if recs.ranked else '' }}" {{ 'open' if not recs.ranked else '' }}>
+      <summary class="flex cursor-pointer select-none items-center gap-3 rounded-lg py-4 font-inter outline-none transition-colors duration-200 hover:text-white focus-visible:ring-2 focus-visible:ring-sky-400/60">
+        <svg class="h-3.5 w-3.5 shrink-0 text-slate-500 transition-transform duration-300 ease-out group-open/more:rotate-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        <span class="text-sm font-medium text-slate-300">Also considered</span>
+        <span class="text-xs text-slate-500">not ranked</span>
+        <span class="ml-auto rounded-md border border-slate-800/80 bg-slate-900/50 px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-slate-400">{{ recs.other_options | length }}</span>
+      </summary>
+      <ul class="disclose pb-1 pl-[1.625rem]">{% for r in recs.other_options %}{{ alt_row(r) }}{% endfor %}</ul>
+    </details>
+    {% endif %}
+    <script>
+      (() => {
+        const stack = document.querySelector("[data-rec-stack]");
+        if (!stack) return;
+        const rows = [...stack.querySelectorAll("[data-rec]")];
+        const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+        const fine = matchMedia("(hover: hover) and (pointer: fine)");
+        /* Pointer light on the hover glass: eased with GSAP when present, set directly otherwise. */
+        rows.forEach((row) => {
+          const glass = row.querySelector(".rec-glass");
+          const at = { x: 0, y: 0 };
+          const paint = () => { glass.style.setProperty("--mx", at.x + "px"); glass.style.setProperty("--my", at.y + "px"); };
+          let to = null;
+          row.addEventListener("pointerenter", (e) => {
+            /* Start the light where the pointer came in, so it never slides in from a stale spot. */
+            const b = glass.getBoundingClientRect();
+            at.x = e.clientX - b.left; at.y = e.clientY - b.top; paint();
+            if (to) { to.x(at.x, at.x); to.y(at.y, at.y); }
+          });
+          row.addEventListener("pointermove", (e) => {
+            if (!fine.matches) return;
+            const b = glass.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+            if (window.gsap && motion.matches) {
+              to = to || { x: gsap.quickTo(at, "x", { duration: 0.45, ease: "power3.out", onUpdate: paint }),
+                           y: gsap.quickTo(at, "y", { duration: 0.45, ease: "power3.out", onUpdate: paint }) };
+              to.x(x); to.y(y);
+            } else { at.x = x; at.y = y; paint(); }
+          });
+        });
+        /* Entrance, once, as the stack scrolls in: the nodes settle in rank order and the spine draws down between them.
+           Content is visible by default; this only runs with GSAP and without reduced motion. */
+        const play = () => {
+          if (!window.gsap || !motion.matches) return;
+          const nodes = rows.map((r) => r.querySelector("[data-rec-node]"));
+          const spines = [...stack.querySelectorAll("[data-rec-spine]")];
+          const tl = gsap.timeline({ defaults: { ease: "expo.out" } });
+          tl.from(nodes, { scale: 0.6, opacity: 0, duration: 0.7, stagger: 0.14, clearProps: "transform,opacity" }, 0)
+            .from(spines, { scaleY: 0, duration: 0.9, stagger: 0.14, clearProps: "transform" }, 0.12);
+        };
+        if (!("IntersectionObserver" in window)) return;
+        const io = new IntersectionObserver(([e]) => {
+          if (!e.isIntersecting) return;
+          io.disconnect();
+          const wait = (t0) => window.gsap ? play() : (performance.now() - t0 < 1500 ? requestAnimationFrame(() => wait(t0)) : null);
+          wait(performance.now());
+        }, { rootMargin: "0px 0px -20% 0px" });
+        io.observe(stack);
+      })();
+    </script>
+    {% endcall %}

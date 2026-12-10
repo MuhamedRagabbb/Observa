@@ -1,0 +1,57 @@
+{% from "_macros.html.j2" import status_pill, signal_badge, collection_state, signal_state, claim_kind, evidence_chip, card, icon, panel_head, action_badge, validation_badge, version_pill, copy_value %}
+    {# ---- Executive summary ------------------------------------------------
+       A small bento: the takeaway, the rest of the summary in muted type, and four state tiles under them (root cause,
+       remediation, the top action's validation, severity; incident state and services are in the snapshot below).
+       The summary text is kept word for word. F7 builds it as "<title>. <state>. <cause sentence> <recommendations>",
+       so the title echo (already the page's h1) is dropped, the cause sentence, with its "not verified" wording, leads,
+       and the rest follows. If the text ever differs from that shape, it is shown whole, unsplit. The tiles read the
+       structured fields, never the prose. #}
+    {% set rc = content.root_cause %}
+    {% set recs = content.recommendations %}
+    {% set summary_text = content.executive_summary | trim %}
+    {% set title_echo = o.title ~ "." %}
+    {% if summary_text.startswith(title_echo) %}{% set summary_text = summary_text[title_echo | length:] | trim %}{% endif %}
+    {% if rc.status == "leading" and rc.leading %}{% set cause_sentence = "Probable cause (not verified by a human): " ~ rc.leading.description %}
+    {% elif rc.status == "inconclusive" %}{% set cause_sentence = "Correlation found no leading cause; the evidence is inconclusive." %}
+    {% else %}{% set cause_sentence = "No root-cause assessment is available." %}{% endif %}
+    {% set split = cause_sentence in summary_text %}
+    {% set summary_rest = (summary_text.replace(cause_sentence, "") | replace("  ", " ") | trim) if split else "" %}
+    {% set tiles = [
+      ("Root cause", {"leading": "Leading candidate", "inconclusive": "Inconclusive"}.get(rc.status, "Unavailable"), {"leading": "bg-emerald-400/80", "inconclusive": "bg-slate-400"}.get(rc.status, "bg-rose-400/80")),
+      ("Remediation", (recs.ranked | length) ~ " ranked" if recs.status == "ranked" else ("None validated" if recs.status == "no_validated_remediation" else "Unavailable"), "bg-emerald-400/80" if recs.status == "ranked" else ("bg-slate-400" if recs.status == "no_validated_remediation" else "bg-rose-400/80")),
+      ("Top action", (recs.ranked[0].validation | capitalize) if recs.status == "ranked" and recs.ranked else "None", {"supported": "bg-emerald-400/80", "unsupported": "bg-rose-400/80"}.get(recs.ranked[0].validation if recs.status == "ranked" and recs.ranked else "", "bg-slate-400")),
+      ("Severity", (o.severity | capitalize) if o.severity else "Not set", "bg-rose-400/80" if o.severity in ("critical", "high") else "bg-slate-400"),
+    ] %}
+    <section id="summary" data-testid="summary" aria-labelledby="summary-title" class="panel slab ambient relative scroll-mt-28 rounded-xl" style="--amb: 56 189 248; --amb-x: 20%; --amb-y: -120px; --amb-w: 760px; --amb-a: 0.26">
+      {# Ambient light (base.html.j2): the LOGS card's ice blue, one source behind the header, top left. Slightly
+         stronger than the other panels so the summary leads the page. #}
+      <span aria-hidden="true" class="ambient-light"><span class="ambient-core"></span></span>
+      {{ panel_head("Executive summary", "file-text", id="summary-title") }}
+      <div class="px-6 pb-6 pt-6 sm:px-8 sm:pb-8">
+        {% if split %}
+        {% set cause_label = "Probable cause (not verified by a human):" %}
+        {% if cause_sentence.startswith(cause_label) %}
+        <p class="text-[12.5px] font-medium text-slate-400">{{ cause_label[:-1] }}</p>
+        {#- F3 writes the cause as "<service>: <cause>", and the cause usually names the service again; drop a leading
+            affected service, as the root-cause card does (it shows it as the origin). -#}
+        {% set cause_shown = cause_sentence[cause_label | length:] | trim %}
+        {% set cause_head = cause_shown.split(":", 1)[0] if ":" in cause_shown else "" %}
+        {% if cause_head and cause_head in o.affected_services %}{% set cause_shown = cause_shown.split(":", 1)[1] | trim %}{% endif %}
+        <div class="mt-1.5 max-w-[62ch] text-[18px] font-medium leading-[1.6] tracking-[-0.005em] text-slate-50 [&_code]:font-mono [&_code]:text-[0.9em] [&_p]:m-0">{{ cause_shown | md }}</div>
+        {% else %}
+        <div class="max-w-[62ch] text-[18px] font-medium leading-[1.6] tracking-[-0.005em] text-slate-50 [&_code]:font-mono [&_code]:text-[0.9em] [&_p]:m-0">{{ cause_sentence | md }}</div>
+        {% endif %}
+        {% if summary_rest %}<div class="mt-3 max-w-[68ch] text-[15px] leading-[1.75] text-slate-400 [&_code]:font-mono [&_p]:m-0">{{ summary_rest | md }}</div>{% endif %}
+        {% else %}
+        <div class="max-w-[68ch] text-[16.5px] leading-[1.75] text-slate-100 [&_p]:m-0">{{ summary_text | md }}</div>
+        {% endif %}
+        <dl class="mt-6 grid grid-cols-2 gap-2.5 border-t border-white/[0.07] pt-6 sm:grid-cols-4">
+          {% for label, value, dot in tiles %}
+          <div class="min-w-0 rounded-lg border border-white/[0.07] bg-black/25 px-4 py-3 shadow-[inset_0_1px_0_rgb(255_255_255/0.03)]">
+            <dt class="font-mono text-[10px] font-medium uppercase leading-4 tracking-widest text-slate-400">{{ label }}</dt>
+            <dd class="mt-1.5 flex items-start gap-2 font-inter text-base font-medium leading-6 tracking-[-0.01em] text-white"><span aria-hidden="true" class="flex h-6 shrink-0 items-center"><span class="h-1.5 w-1.5 rounded-full {{ dot }}"></span></span><span class="min-w-0 break-words">{{ value }}</span></dd>
+          </div>
+          {% endfor %}
+        </dl>
+      </div>
+    </section>

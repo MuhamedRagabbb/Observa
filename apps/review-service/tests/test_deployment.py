@@ -114,7 +114,7 @@ def test_readme_covers_running_tokens_worker_and_tests():
 
 # --- integrated run: root compose + compose.integrated.yaml + the agents image -------------------------------
 
-INTEGRATED = {"review", "review-worker", "review-reinvestigate", "review-ingest"}
+INTEGRATED = {"review", "review-worker", "review-reinvestigate", "review-ingest", "reset-control"}
 
 
 @pytest.fixture(scope="module")
@@ -242,7 +242,7 @@ def test_compose_resolves_f1_to_the_right_network_standalone_and_integrated():
         assert "observability" in integrated["services"][service]["networks"], service
 
 
-def test_integrated_file_defines_the_four_review_services(integrated):
+def test_integrated_file_defines_the_review_services(integrated):
     assert set(integrated["services"]) == INTEGRATED
     assert "name" not in integrated  # the including project names it (observa), so the volume is observa_review-data
 

@@ -1,0 +1,85 @@
+{# Analysis pipeline as a node graph on a dotted canvas: F1 alert -> F2 agent -> F3 correlation -> F4 recommendations
+   -> F7 report -> F6 human review. Presentation only: every state is derived from `progress` (the final-report phase,
+   0..5), the optional `revision_progress` track and, on a report page, the version's review status.
+   From 1280px the nodes sit on two staggered rows joined by curved SVG wires, as in a flow editor; on small
+   screens they stack, joined by short vertical wires. Node states: done (emerald port), live (an AI stage at work:
+   emerald border light from .scanning), human (waiting for a reviewer: emerald border glow), idle (dimmed).
+   Wires into finished or active nodes carry a faint light pulse (base.html.j2, GSAP, off under reduced motion). #}
+{% from "_macros.html.j2" import icon %}
+{% set active = progress.active %}
+{% set status = this.review_status if this is defined else none %}
+{% set rev = revision_progress | default(none) %}
+{% set rerun = rev is not none and rev.refresh and rev.completed >= 2 %}
+{% set interpreting = rev is not none and rev.refresh and rev.completed < 2 %}
+{% set version_label = ("v" ~ this.version ~ " published") if this is defined else "Published" %}
+{% set nodes = [
+  ("F1", "Alert", "bell", "Incident grouped", "Watching for recovery"),
+  ("F2", "Agent", "bot", "Evidence collected", "Re-investigating" if rerun else "Collecting evidence"),
+  ("F3", "Correlation", "git-merge", "Cause correlated", "Correlating signals"),
+  ("F4", "Recommend", "sparkles", "Actions ranked", "Ranking actions"),
+  ("F7", "Report", "file-text", version_label, "Publishing report"),
+] %}
+{% set ns = namespace(states=[]) %}
+{% for _ in nodes %}
+  {% set i = loop.index0 %}
+  {% if rerun and i in (1, 2, 3) %}{% set s = ("live", nodes[i][4]) %}
+  {% elif rerun and i == 4 %}{% set s = ("idle", "Revision pending") %}
+  {% elif i < active %}{% set s = ("done", nodes[i][3]) %}
+  {% elif i == active %}{% set s = ("live", nodes[i][4]) %}
+  {% else %}{% set s = ("idle", "Not started") %}{% endif %}
+  {% set ns.states = ns.states + [s] %}
+{% endfor %}
+{% if active < 5 %}{% set review_state = ("idle", "Waits for the report") %}
+{% elif interpreting %}{% set review_state = ("live", "Interpreting feedback") %}
+{% elif rerun %}{% set review_state = ("done", "Changes requested") %}
+{% elif status == "approved" %}{% set review_state = ("done", "Approved") %}
+{% elif rev is not none %}{% set review_state = ("human", rev.label) %}
+{% elif status == "changes_requested" %}{% set review_state = ("human", "Changes requested") %}
+{% elif status is none %}{% set review_state = ("human", "Ready for review") %}
+{% else %}{% set review_state = ("human", "Awaiting your decision") %}{% endif %}
+{% set all_nodes = nodes + [("F6", "Review", "circle-check", "", "")] %}
+{% set all_states = ns.states + [review_state] %}
+{# Curved wires: odd nodes sit 40px lower, so each wire bends from one port to the next (node 64px tall). #}
+{% set wire_down = "M0 32 C20 32 20 72 40 72" %}
+{% set wire_up = "M0 72 C20 72 20 32 40 32" %}
+{% set node_cls = {
+  "done": "border-white/10",
+  "live": "border-emerald-300/40 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_0_24px_-8px_rgb(52_211_153/0.55)]",
+  "human": "border-emerald-300/40 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_0_24px_-8px_rgb(52_211_153/0.55)]",
+  "idle": "border-white/[0.06] opacity-60",
+} %}
+
+<section data-testid="pipeline" aria-labelledby="pipeline-title" class="ambient [--amb-y:-6%] [--amb-w:130%] xl:[--amb-y:-80%] xl:[--amb-w:85%] relative mb-4 rounded-xl border-t border-white/10 bg-[#17181C] bg-[radial-gradient(#ffffff15_1px,transparent_1px)] bg-[size:16px_16px] p-8 shadow-2xl shadow-black/50 sm:p-10" style="--amb: 125 211 252; --amb-x: 50%; --amb-a: 0.40">
+  {# Ambient light (base.html.j2): an ice-blue source centred behind the node graph from xl, and over the top of the stacked list below that. #}
+  <span aria-hidden="true" class="ambient-light"><span class="ambient-core"></span></span>
+  <span aria-hidden="true" class="ambient-hair"></span>
+  <h2 id="pipeline-title" class="font-display text-[1.05rem] font-semibold tracking-[-0.01em] text-slate-50">Analysis pipeline</h2>
+  <ol class="mt-8 flex flex-col xl:flex-row xl:items-start" aria-label="Analysis stages">
+    {% for code, name, glyph, _done, _live in all_nodes %}
+    {% set state, caption = all_states[loop.index0] %}
+    <li data-node="{{ code }}" data-node-state="{{ state }}" class="relative xl:min-w-0 xl:flex-1 {{ 'xl:mt-10' if loop.index0 is odd else '' }}">
+      <div class="node-tile relative flex items-center rounded-lg border bg-[#17181C] px-3.5 py-2.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_12px_24px_-14px_rgb(0_0_0/0.9)] transition-shadow duration-500 xl:h-16 {{ node_cls[state] }} {{ 'scanning' if state == 'live' else '' }}">
+        <span class="port absolute -left-[4px] top-1/2 hidden -translate-y-1/2 xl:block" aria-hidden="true"></span>
+        <span class="port absolute -right-[4px] top-1/2 hidden -translate-y-1/2 xl:block" aria-hidden="true"></span>
+        <span class="min-w-0 flex-1">
+          <span class="flex min-w-0 items-center gap-2"><span class="{{ 'text-emerald-300' if state in ('done', 'live', 'human') else 'text-slate-500' }}">{{ icon(glyph, "h-4 w-4", "1.6") }}</span><span class="font-mono text-[10.5px] text-slate-500">{{ code }}</span><span class="truncate font-display text-[14px] font-medium text-slate-50">{{ name }}</span></span>
+          <span class="mt-1 block truncate text-[11.5px] leading-4 {{ 'text-emerald-200' if state in ('live', 'human') else 'text-slate-400' if state == 'done' else 'text-slate-500' }}">{{ caption }}</span>
+          <span class="sr-only">({{ {"done": "complete", "live": "in progress", "human": "waiting for a reviewer", "idle": "not started"}[state] }})</span>
+        </span>
+      </div>
+    </li>
+    {% if not loop.last %}
+    {% set next_state = all_states[loop.index][0] %}
+    {% set wstate = 'done' if state == 'done' and next_state != 'idle' else 'live' if next_state in ('live', 'human') and state == 'done' or state == 'live' else 'idle' %}
+    {% set d = wire_down if loop.index0 is even else wire_up %}
+    <li aria-hidden="true" class="wire shrink-0 xl:w-10" data-state="{{ wstate }}">
+      <span class="wire-line ml-[21.5px] block h-4 w-px xl:hidden"></span>
+      <svg class="hidden xl:block" width="40" height="104" viewBox="0 0 40 104" fill="none" overflow="visible">
+        <path class="wire-path" d="{{ d }}"/>
+        {% if wstate != 'idle' %}<path class="wire-pulse" d="{{ d }}" pathLength="1" stroke-dasharray="0.22 1" stroke-dashoffset="0.22"/>{% endif %}
+      </svg>
+    </li>
+    {% endif %}
+    {% endfor %}
+  </ol>
+</section>

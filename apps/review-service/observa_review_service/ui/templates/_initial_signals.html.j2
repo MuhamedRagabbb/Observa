@@ -1,0 +1,73 @@
+{% from "_macros.html.j2" import icon %}
+{#- Initial report only: what the agents found so far, one compact row per signal (logs, metrics, traces). Each row
+    is the signal and its collection state on the left, then the first cited observation, parsed like the final
+    report's Cited observations cards (_report_snapshot.html.j2): its first figure becomes the headline with its
+    unit beside it, the service and the rest of the claim under it, quoted or snake_case names and an Error or
+    Exception parenthetical as code pills, then up to two of its supporting references. The full claim stays as
+    sr-only text and as the row's tooltip. A signal with no supported observation says so in one muted line. -#}
+{% set stops = ["over", "in", "for", "at", "from", "during", "with", "across", "on", "within", "per", "by", "and", "since", "after", "before", "to", "of"] %}
+{% set sigs = {"logs": "bg-sky-400", "metrics": "bg-violet-400", "traces": "bg-teal-400"} %}
+<ul role="list" class="divide-y divide-white/[0.06]">
+  {% for signal in highlights.signals %}
+  {% set state = "complete" if signal.status in ("completed", "complete") else (signal.status or "unknown") | replace("_", " ") %}
+  <li data-testid="signal-highlight" class="sig-row grid grid-cols-[5.75rem_minmax(0,1fr)] gap-x-4 px-6 py-5 sm:grid-cols-[6.5rem_minmax(0,1fr)] sm:px-7">
+    <div class="min-w-0 pt-1">
+      <p data-signal="{{ signal.name }}" class="flex items-center gap-2 font-inter text-[13px] font-semibold uppercase tracking-[0.08em] text-slate-100"><span aria-hidden="true" class="h-1.5 w-1.5 shrink-0 rounded-full {{ sigs.get(signal.name, 'bg-slate-400') }}"></span>{{ signal.name or "unknown" }}</p>
+      <p class="mt-1.5 pl-3.5 font-mono text-[10px] uppercase tracking-wider {{ 'text-slate-500' if state == 'complete' else 'text-slate-300' }}">{{ state }}</p>
+    </div>
+    {% if signal.finding %}
+    {% set claim = signal.finding.claim %}
+    {#- Words, with a quoted phrase ('POST /payments/charge') kept as one token. -#}
+    {% set tk = namespace(out=[], buf=[]) %}
+    {% for w in claim.split() %}
+      {% set tail = w.rstrip(",.;:)") %}
+      {% if tk.buf %}{% set tk.buf = tk.buf + [w] %}{% if tail.endswith("'") or tail.endswith('"') %}{% set tk.out = tk.out + [tk.buf | join(" ")] %}{% set tk.buf = [] %}{% endif %}
+      {% elif (w.startswith("'") or w.startswith('"')) and not (tail | length > 1 and (tail.endswith("'") or tail.endswith('"'))) %}{% set tk.buf = [w] %}
+      {% else %}{% set tk.out = tk.out + [w] %}{% endif %}
+    {% endfor %}
+    {% set words = tk.out + ([tk.buf | join(" ")] if tk.buf else []) %}
+    {% set fx = namespace(num=none, unit=[], done=false, ids=[], rest=[]) %}
+    {% for w in words %}
+      {% set bare = w.strip(",.;:'\"()") %}
+      {% set quoted = w.startswith("'") or w.startswith('"') %}
+      {% set paren1 = w.startswith("(") and w.rstrip(",.;:").endswith(")") %}
+      {% if bare and (quoted or ("_" in bare and not w.startswith("("))) and bare not in fx.ids %}{% set fx.ids = fx.ids + [bare] %}{% endif %}
+      {% if fx.num is none %}
+        {% if bare and bare.rstrip("%").replace(".", "", 1).isdigit() %}{% set fx.num = bare %}{% endif %}
+      {% elif not fx.done %}
+        {% if w.startswith("(") %}{% set fx.done = true %}{% if not paren1 %}{% set fx.rest = [w] %}{% endif %}
+        {% elif quoted %}
+        {% elif bare in stops and fx.unit[:1] != ["vs"] %}{% set fx.done = true %}{% set fx.rest = [w] %}
+        {% else %}{% set fx.unit = fx.unit + [bare] %}{% if w.endswith(",") or w.endswith(".") or w.endswith(";") %}{% set fx.done = true %}{% endif %}{% endif %}
+      {% else %}
+        {% if quoted %}{% if fx.rest and fx.rest[-1] in stops %}{% set fx.rest = fx.rest[:-1] %}{% endif %}
+        {% elif not paren1 %}{% set fx.rest = fx.rest + [w] %}{% endif %}
+      {% endif %}
+    {% endfor %}
+    {% set aside = claim.split("(", 1)[1].split(")", 1)[0] if "(" in claim and ")" in claim else "" %}
+    {% if aside and " " not in aside and (aside.endswith("Error") or aside.endswith("Exception")) and aside not in fx.ids %}{% set fx.ids = fx.ids + [aside] %}{% endif %}
+    {% set service = words[0] if words and words[0] in o.affected_services else "" %}
+    {% set rest = (fx.rest | join(" ")).strip(" ,;.") %}
+    <div class="min-w-0 font-inter" title="{{ claim }}">
+      <p class="sr-only">{{ claim }}</p>
+      {% if fx.num %}
+      {% set shown = fx.num if ("." not in fx.num or fx.num.endswith("%") or (fx.num.split(".")[1] | length) <= 2) else ("%.2f" | format(fx.num | float)) %}
+      <p aria-hidden="true" class="flex flex-wrap items-baseline gap-x-2.5 gap-y-1"><span class="text-[1.75rem] font-bold leading-none tracking-[-0.03em] tabular-nums text-white">{{ shown }}</span>{% if fx.unit %}<span class="text-sm font-medium text-slate-300">{{ fx.unit | join(" ") }}</span>{% endif %}</p>
+      {% if service or rest %}<p aria-hidden="true" class="mt-2 text-[13px] leading-5 text-slate-400">{% if service %}<span class="font-medium text-slate-300">{{ service }}</span>{% endif %}{% if service and rest %}<span class="mx-1.5 text-slate-600">/</span>{% endif %}{{ rest }}</p>{% endif %}
+      {% else %}
+      <p aria-hidden="true" class="text-sm leading-6 text-slate-200">{{ claim }}</p>
+      {% endif %}
+      {% set refs = namespace(n=0) %}
+      {% if fx.ids or signal.evidence_ids %}
+      <p class="mt-3 flex min-w-0 flex-wrap items-center gap-1.5">
+        {% for id in fx.ids %}{% set err = id.endswith('Error') or id.endswith('Exception') %}<code aria-hidden="true" title="{{ id }}" class="block min-w-0 max-w-full truncate rounded-md px-1.5 py-0.5 font-mono text-[11px] leading-4 {{ 'bg-red-500/10 text-rose-300' if err else 'border border-white/[0.06] bg-white/[0.04] text-slate-300' }}">{{ id }}</code>{% endfor %}
+        {% for ev in signal.evidence_ids %}{% if loop.index <= 2 %}<span title="{{ ev }} · supports · reference valid" class="inline-flex max-w-full items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.03] px-1.5 py-0.5 font-mono text-[11px] leading-4 text-slate-300"><span aria-hidden="true" class="h-1.5 w-1.5 shrink-0 rounded-[1px] bg-emerald-400"></span><span class="truncate">{{ ev.split("/")[-1] }}</span><span class="sr-only"> supports this observation</span></span>{% endif %}{% endfor %}
+      </p>
+      {% endif %}
+    </div>
+    {% else %}
+    <p class="flex min-w-0 items-center gap-2 self-center font-inter text-[13px] leading-5 text-slate-400">{{ icon("circle-dashed", "h-3.5 w-3.5 shrink-0 text-slate-500", "1.6") }}No supported {{ signal.name or "signal" }} observation cited yet.</p>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
