@@ -40,7 +40,18 @@ docker compose ps
 
 The first build can take a while. Wait for the checkout services and `review` to become healthy. `db-migrate` and `memory-init` are one-time jobs, so `Exited (0)` is expected.
 
-Open the [storefront](http://127.0.0.1:8000/), [operator](http://127.0.0.1:8090/), or [Review UI](http://127.0.0.1:8095/ui). Sign in to Review UI with the reviewer token from step 2. The [API docs](http://127.0.0.1:8095/docs), [Grafana](http://127.0.0.1:3000/), and [Jaeger](http://127.0.0.1:16686/) are available too.
+### Open the apps
+
+| Page | Address |
+| --- | --- |
+| Dummy app (storefront) | [http://127.0.0.1:8000/](http://127.0.0.1:8000/) |
+| Operator | [http://127.0.0.1:8090/](http://127.0.0.1:8090/) |
+| Review UI | [http://127.0.0.1:8095/ui](http://127.0.0.1:8095/ui) |
+| Review API docs | [http://127.0.0.1:8095/docs](http://127.0.0.1:8095/docs) |
+| Grafana | [http://127.0.0.1:3000/](http://127.0.0.1:3000/) |
+| Jaeger | [http://127.0.0.1:16686/](http://127.0.0.1:16686/) |
+
+Sign in to the Review UI with the reviewer token from step 2.
 
 **Already set up?** Use `docker compose up -d`. To stop without deleting data, use `docker compose down`. If a service fails, run `docker compose ps` and `docker compose logs --tail 80 SERVICE_NAME`.
 
