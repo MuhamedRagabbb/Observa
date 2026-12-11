@@ -12,6 +12,6 @@ F6's [review gate](../libs/f6-hitl/observa_hitl/gate.py), [feedback flow](../lib
 
 ## Where to look
 
-Open `http://127.0.0.1:8095/ui` and sign in with the reviewer token created by `scripts/create-reviewer-token.ps1`. Open a pending report to see its decision controls and later its review state. The review service stores decisions in `review.sqlite3` inside the Docker `observa_review-data` volume; they are not individual HTML files in Git.
+Open `http://127.0.0.1:8095/ui` and sign in with the reviewer token created by `scripts/setup-local.ps1` during local setup. Open a pending report to see its decision controls and later its review state. The review service stores decisions in `review.sqlite3` inside the Docker `observa_review-data` volume; they are not individual HTML files in Git.
 
 See the [review service guide](../apps/review-service/README.md) for setup, API routes and the possible states.
