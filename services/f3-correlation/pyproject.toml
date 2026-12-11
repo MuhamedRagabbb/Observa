@@ -12,7 +12,7 @@ dependencies = [
     "observa-investigation==0.1.0",
     "observa-incident-memory==0.1.0",
     # third-party, as in requirements.txt
-    "langchain>=1.5,<2",
+    "langchain==1.5.3",
     "langchain-openai>=1.1,<2",
     "python-dotenv>=1,<2",
     "pydantic>=2,<3",

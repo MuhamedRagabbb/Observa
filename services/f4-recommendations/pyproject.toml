@@ -13,7 +13,7 @@ dependencies = [
     # third-party, as in requirements.txt
     "pydantic>=2,<3",
     "python-dotenv>=1,<2",
-    "langchain>=1.5,<2",
+    "langchain==1.5.3",
     "langchain-openai>=1.1,<2",
 ]
 
