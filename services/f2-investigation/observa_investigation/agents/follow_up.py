@@ -61,6 +61,22 @@ def _direct_indicator_rows(question, rows):
     return selected
 
 
+def _direct_metric_observation_rows(question, rows):
+    """A generic request for metric observations is answered by observed metric rows.
+
+    These rows establish only measurements in the incident window, not a cause or a
+    specific measurement the reviewer did not name.
+    """
+    head = question.split(":", 1)[0].strip().casefold()
+    if head in ("reinvestigate metrics", "metric observations for the incident"):
+        return rows[:5]
+    match = re.fullmatch(r"metric observations from ([a-z0-9_-]+)", head)
+    if match:
+        service = match.group(1)
+        return [row for row in rows if row.get("service", "").casefold() == service][:5]
+    return []
+
+
 def _direct_service_log_rows(question, rows):
     """An explicit request for a service's log records needs no model selection."""
     match = re.match(r"log records from ([a-z0-9_-]+)(?::|$)", question.strip(), re.I)
@@ -84,6 +100,7 @@ def answer_questions(signal, task, rows, describe, link, indicator, llm, client_
             index = {key: row for key, row in retained.items() if row["indicator"] == "pool_pressure"}
         direct = _direct_pool_capacity_rows(question, list(index.values())) if signal == "metrics" else []
         direct = direct or (_direct_service_log_rows(question, list(index.values())) if signal == "logs" else [])
+        direct = direct or (_direct_metric_observation_rows(question, list(index.values())) if signal == "metrics" else [])
         direct = direct or _direct_indicator_rows(question, list(index.values()))
         selected, reason = ([key for key, row in index.items() if row in direct], "") if direct else select_rows(
             question, {k: r["claim"] for k, r in index.items()}, llm, client_error)
@@ -100,6 +117,7 @@ def answer_questions(signal, task, rows, describe, link, indicator, llm, client_
                 lookup = {f"S{n}": row for n, row in enumerate(source_rows, 1)}
                 direct = _direct_pool_capacity_rows(question, source_rows) if signal == "metrics" else []
                 direct = direct or (_direct_service_log_rows(question, source_rows) if signal == "logs" else [])
+                direct = direct or (_direct_metric_observation_rows(question, source_rows) if signal == "metrics" else [])
                 direct = direct or _direct_indicator_rows(question, source_rows)
                 if direct:
                     selected = [row["id"] for row in direct]

@@ -10,6 +10,16 @@ class PoolSample:
                  "claim": "orders-service used 4 of 4 database connections (100% sampled utilization)."}]
 
 
+class MetricSample:
+    def lookup(self, signal, task, question):
+        return [{"id": "live-metric-1", "service": "orders-service", "indicator": "http_errors",
+                 "claim": "orders-service: peak http_errors was 0.29 in the incident window."},
+                {"id": "live-metric-2", "service": "orders-service", "indicator": "latency",
+                 "claim": "orders-service: peak latency was 2.4 in the incident window."},
+                {"id": "live-metric-3", "service": "api-gateway", "indicator": "latency",
+                 "claim": "api-gateway: peak latency was 1.2 in the incident window."}]
+
+
 class EventSample:
     def lookup(self, signal, task, question):
         return [{"id": "live-log-1", "service": "orders-service", "indicator": "order_persistence_failed",
@@ -100,3 +110,27 @@ def test_explicit_service_log_request_selects_only_that_service():
     assert result.status == "completed"
     assert [f.service for f in result.findings] == ["orders-service"]
     assert result.answers[0].evidence_ids == ["INC-pool/r1/metrics#live-log-1"]
+
+
+def test_generic_metrics_recheck_uses_scoped_observations_without_model():
+    task = AgentTask(incident={"id": "INC-pool", "snapshot_id": "r1"}, snapshot_id="r1",
+                     run_id="RUN-1", objectives=[
+                         "reinvestigate metrics: can you recheck the metrics agent for more evidence?",
+                         "metric observations for the incident: Opening investigation: no metric evidence in this snapshot",
+                         "metric observations from orders-service: Opening investigation: no metric observations"],
+                     follow_up=True)
+    result = answer_questions("metrics", task, [], lambda row: row["claim"], link, "rule",
+                              llm=None, client_error=RuntimeError, live=MetricSample())
+    assert result.status == "completed"
+    assert len(result.findings) == 3
+    assert [len(answer.evidence_ids) for answer in result.answers] == [3, 3, 2]
+    assert result.missing_evidence == []
+
+
+def test_generic_metrics_recheck_remains_missing_without_observations():
+    task = AgentTask(incident={"id": "INC-pool", "snapshot_id": "r1"}, snapshot_id="r1",
+                     run_id="RUN-1", objectives=["reinvestigate metrics: recheck the metrics agent"], follow_up=True)
+    result = answer_questions("metrics", task, [], lambda row: row["claim"], link, "rule",
+                              llm=None, client_error=RuntimeError)
+    assert result.status == "partial"
+    assert not result.findings and not result.answers[0].evidence_ids
