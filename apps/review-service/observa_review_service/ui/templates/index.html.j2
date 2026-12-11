@@ -2,6 +2,7 @@
 {% from "_macros.html.j2" import icon, status_tile, severity_p, STATUS_LOOK %}
 {% block content %}
 {% set counts = {"pending_review": 0, "approved": 0, "changes_requested": 0} %}
+{% set preparing_count = pending | rejectattr("progress.failed") | list | length %}
 {% for card in cards %}{% if card.version.review_status in counts %}{% set _ = counts.update({card.version.review_status: counts[card.version.review_status] + 1}) %}{% endif %}{% endfor %}
 {# Header row inside the same max-width container as the cards (<main>), so it frames the grid: the title flush
    with the first card's left edge, the stats pill flush with the last card's right edge, both vertically centred
@@ -19,7 +20,7 @@
   {# Below sm the five counters share the width as equal columns (smaller figures, centred), so none is cut off at
      a phone's width; from sm up they are the natural-width row. Pending is neutral slate, not a warning colour. #}
   <dl class="slab grid w-full grid-cols-5 items-stretch self-start rounded-2xl px-1 py-3 sm:inline-flex sm:w-auto sm:max-w-full sm:shrink-0 sm:px-1.5 lg:self-auto">
-    {% for label, value, color in [("Preparing", pending | length, "text-indigo-100 [text-shadow:0_0_16px_rgb(165_180_252/0.5)]"), ("Reports", cards | length, "text-white"), ("Pending", counts.pending_review, "text-slate-200 [text-shadow:0_0_16px_rgb(203_213_225/0.3)]"), ("Changes", counts.changes_requested, "text-violet-200 [text-shadow:0_0_16px_rgb(167_139_250/0.45)]"), ("Approved", counts.approved, "text-emerald-200 [text-shadow:0_0_16px_rgb(52_211_153/0.45)]")] %}
+    {% for label, value, color in [("Preparing", preparing_count, "text-indigo-100 [text-shadow:0_0_16px_rgb(165_180_252/0.5)]"), ("Reports", cards | length, "text-white"), ("Pending", counts.pending_review, "text-slate-200 [text-shadow:0_0_16px_rgb(203_213_225/0.3)]"), ("Changes", counts.changes_requested, "text-violet-200 [text-shadow:0_0_16px_rgb(167_139_250/0.45)]"), ("Approved", counts.approved, "text-emerald-200 [text-shadow:0_0_16px_rgb(52_211_153/0.45)]")] %}
     <div class="flex min-w-0 flex-col-reverse items-center px-1 sm:items-start sm:px-5 {{ 'border-r border-white/[0.07]' if not loop.last else '' }}">
       <dt class="mt-2 text-[10.5px] font-medium text-slate-400 sm:text-[11.5px]">{{ label }}</dt>
       <dd class="font-mono text-[1.5rem] font-medium leading-none tracking-[-0.02em] tabular-nums sm:text-[2.25rem] {{ color }}">{{ "%02d" | format(value) }}</dd>
@@ -29,25 +30,22 @@
 </div>
 </header>
 {% if pending %}
-<section class="mb-9" aria-label="Incidents in progress">
-  {# Section titles share the report page title's voice: Inter bold, tight tracking. Only incidents whose reports
-     are still being prepared are listed here (an initial report may be ready, the final one is not); once the final
-     report is published the incident leaves this list and its report appears under Reports. #}
-  <h2 class="mb-6 font-inter text-3xl font-bold leading-[1.2] tracking-[-0.022em] text-white [text-shadow:0_1px_12px_rgb(2_6_23/0.95)]">Incidents in progress</h2>
+<section class="mb-9" aria-label="Incidents awaiting reports">
+  {# This list contains incidents without a final report, including terminal analysis failures.
+     Published incidents move to Reports. #}
+  <h2 class="mb-6 font-inter text-3xl font-bold leading-[1.2] tracking-[-0.022em] text-white [text-shadow:0_1px_12px_rgb(2_6_23/0.95)]">Incidents awaiting reports</h2>
   <div class="enter-grid grid gap-5 md:grid-cols-2 xl:grid-cols-3">
     {% for item in pending %}
     {% set incident = item.doc %}
     {% set initial_ready = item.initial_progress.completed == 4 %}
-    {# The analysis is still running, so the card is active (.scanning): a mint highlight runs around its border
-       and a soft glow breathes around it. Header row: a status dot and a short uppercase status on the left (the
-       full status is read to screen readers), the incident ID on the right. The metadata sits under a hairline at
-       the foot of the card, so dividers line up across a row of cards. #}
-    <a data-testid="pending-incident-card" href="/ui/incidents/{{ incident.id }}" style="--i: {{ loop.index0 }}" class="slab lift scanning flex flex-col rounded-2xl p-6 focus:outline-none sm:p-7">
+    {% set failed = item.progress.failed %}
+    {# Only active analysis cards animate; terminal failures retain a still card and a clear status. #}
+    <a data-testid="pending-incident-card" href="/ui/incidents/{{ incident.id }}" style="--i: {{ loop.index0 }}" class="slab lift {{ '' if failed else 'scanning' }} flex flex-col rounded-2xl p-6 focus:outline-none sm:p-7">
       <div class="flex items-center justify-between gap-4">
-        <span class="inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-[11px] font-semibold uppercase leading-none tracking-[0.08em] {{ 'text-emerald-300' if initial_ready else 'text-sky-300' }}">
-          <span class="h-1.5 w-1.5 rounded-full {{ 'bg-emerald-400 shadow-[0_0_8px_rgb(52_211_153/0.8)]' if initial_ready else 'bg-sky-400 shadow-[0_0_8px_rgb(56_189_248/0.8)]' }}" aria-hidden="true"></span>
-          <span aria-hidden="true">{{ 'Initial ready' if initial_ready else 'Preparing' }}</span>
-          <span class="sr-only">{{ 'Initial report ready · preparing final' if initial_ready else 'Preparing initial and final reports' }}</span>
+        <span class="inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-[11px] font-semibold uppercase leading-none tracking-[0.08em] {{ 'text-rose-300' if failed else 'text-emerald-300' if initial_ready else 'text-sky-300' }}">
+          <span class="h-1.5 w-1.5 rounded-full {{ 'bg-rose-400 shadow-[0_0_8px_rgb(251_113_133/0.6)]' if failed else 'bg-emerald-400 shadow-[0_0_8px_rgb(52_211_153/0.8)]' if initial_ready else 'bg-sky-400 shadow-[0_0_8px_rgb(56_189_248/0.8)]' }}" aria-hidden="true"></span>
+          <span aria-hidden="true">{{ 'Failed' if failed else 'Initial ready' if initial_ready else 'Preparing' }}</span>
+          <span class="sr-only">{{ 'Final analysis failed' if failed else 'Initial report ready · preparing final' if initial_ready else 'Preparing initial and final reports' }}</span>
         </span>
         <span class="min-w-0 truncate font-mono text-xs text-slate-400" title="{{ incident.id }}">{{ incident.id }}</span>
       </div>

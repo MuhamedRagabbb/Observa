@@ -1,6 +1,7 @@
 """A terminally failed F2/F3 run must read as failed, never as an analysis still in progress or stalled."""
 import hashlib
 import json
+import re
 from datetime import datetime, timedelta, timezone
 
 from observa_review_service.ui.activity import activity_for
@@ -100,3 +101,19 @@ def test_failed_activity_badge_says_failed(tmp_path):
     html = templates.env.get_template("_activity.html.j2").render(activity=activity)
     assert "Failed</span>" in html
     assert "Waiting</span>" not in html
+
+
+def test_failed_incident_dashboard_card_is_not_preparing(tmp_path):
+    write_failed_output(tmp_path, "final", SNAP)
+    doc = {**resolved_doc(), "summary": "Payment failures"}
+    item = {"doc": doc, "progress": progress_for(doc, tmp_path),
+            "initial_progress": initial_progress_for(doc, tmp_path),
+            "activity": activity_for(doc, tmp_path)}
+    html = templates.env.get_template("index.html.j2").render(
+        cards=[], pending=[item], viewer=None, sign_in_configured=False, can_reset=False)
+    card = html.split('data-testid="pending-incident-card"', 1)[1].split('</a>', 1)[0]
+    assert "scanning" not in card
+    assert ">Failed</span>" in card
+    assert "Final analysis failed" in card
+    assert "Preparing initial and final reports" not in card
+    assert re.search(r"<dt[^>]*>Preparing</dt>\s*<dd[^>]*>00</dd>", html)
