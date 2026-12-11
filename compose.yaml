@@ -1,4 +1,4 @@
-name: observa
+name: observa_2
 include:
   - apps/dummy-app/docker-compose.yml
   # F1's own file joins the standalone dummy app's network; the override moves it onto this project's.
