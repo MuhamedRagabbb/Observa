@@ -1,0 +1,106 @@
+{% from "_macros.html.j2" import status_pill, signal_badge, collection_state, signal_state, claim_kind, evidence_chip, card, icon, panel_head, action_badge, validation_badge, version_pill, copy_value %}
+    {#- Missing evidence & limitations. One row per distinct gap: F2 and F3 often report the same missing evidence
+        (F3 repeats F2's gaps for its opening investigation), so rows are keyed by what is missing and where it was
+        requested from, and the stages that reported it are merged into the row. A row is a quiet glass strip: a
+        monochrome dashed-ring glyph (evidence that is absent), the gap in sentence case over a meta line (status and
+        who reported it), and on the right the signal and a Details toggle. Details opens the reason and its sources.
+        Limitations close the panel as an unboxed callout under a hairline. -#}
+    {% set gaps = namespace(rows=[], keys=[]) %}
+    {% for m in content.missing_evidence %}
+      {% set key = (m.required or "") ~ "|" ~ (m.requested_from or "") %}
+      {% set why = m.reason or "" %}
+      {% set ctx = "" %}
+      {#- A short multi-word lead such as "Opening investigation:" names the stage's context; a one-word lead
+          ("partial:") only repeats the status, so it stays in the reason. -#}
+      {% if ": " in why and " " in why.split(": ", 1)[0] and (why.split(": ", 1)[0] | length) <= 32 %}{% set ctx = why.split(": ", 1)[0] %}{% set why = why.split(": ", 1)[1] %}{% endif %}
+      {% set src = {"source": m.source, "context": ctx, "reason": why, "status": m.status} %}
+      {% if key in gaps.keys %}
+        {% for g in gaps.rows if g.key == key %}{% set _ = g.sources.append(src) %}{% endfor %}
+      {% else %}
+        {% set gaps.keys = gaps.keys + [key] %}
+        {% set gaps.rows = gaps.rows + [{"key": key, "m": m, "sources": [src]}] %}
+      {% endif %}
+    {% endfor %}
+    {% set n_gaps = gaps.rows | length %}
+    {% set n_lim = content.limitations | length %}
+    {#- The meta counts gaps only: a longer tag crushes the title on phones, and limitations are visible below. -#}
+    {% set gaps_meta = (n_gaps ~ (" gap" if n_gaps == 1 else " gaps")) if n_gaps else "" %}
+    {% call card("Missing evidence & limitations", "gaps", gaps_meta or None) %}
+    <style>
+      .gap-row { border-radius: 10px; background: rgb(255 255 255 / 0.035); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.045), inset 0 0 0 1px rgb(255 255 255 / 0.05);
+        transition: background-color 200ms var(--ease-out), box-shadow 200ms var(--ease-out); }
+      .gap-row:hover, .gap-row:has(details[open]) { background: rgb(255 255 255 / 0.06); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), inset 0 0 0 1px rgb(255 255 255 / 0.09); }
+      .gap-row > details > summary { list-style: none; }
+      .gap-row > details > summary::-webkit-details-marker { display: none; }
+      .gap-glyph { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 8px; color: rgb(148 163 184);
+        background: rgb(0 0 0 / 0.25); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), inset 0 0 0 1px rgb(255 255 255 / 0.07);
+        transition: color 200ms var(--ease-out); }
+      .gap-row:hover .gap-glyph, .gap-row:has(details[open]) .gap-glyph { color: rgb(226 232 240); }
+      .gap-toggle { transition: color 200ms var(--ease-out); }
+      .gap-row:hover .gap-toggle, details[open] .gap-toggle { color: rgb(226 232 240); }
+      .gap-chev { transition: transform 300ms var(--ease-out); }
+      details[open] .gap-chev { transform: rotate(90deg); }
+      .gap-rule { height: 1px; background: linear-gradient(90deg, rgb(255 255 255 / 0.09), rgb(255 255 255 / 0.03) 70%, transparent); }
+      @media (prefers-reduced-motion: reduce) { .gap-row, .gap-glyph, .gap-toggle, .gap-chev { transition: none; } }
+    </style>
+    {% if not n_gaps and not n_lim %}
+    <p class="flex items-center gap-2.5 font-inter text-sm text-slate-400">{{ icon("circle-check", "h-4 w-4 text-emerald-400/75", "1.75") }}No missing evidence or limitations reported.</p>
+    {% endif %}
+    {% if n_gaps %}
+    <ul class="space-y-2 font-inter" data-gaps>
+      {% for g in gaps.rows %}
+      {% set m = g.m %}
+      {% set sig = m.requested_from or "" %}
+      {% set partial = "partial" in (m.reason or "") | lower %}
+      {% if partial %}{% set headline = "Partial " ~ (sig or "evidence") ~ " collected" %}
+      {% elif (m.required or "").startswith("complete ") %}{% set headline = "Incomplete " ~ (sig or "") ~ " evidence" %}
+      {% else %}{% set headline = m.required %}{% endif %}
+      {% set stages = g.sources | map(attribute="source") | unique | list %}
+      <li data-testid="missing-evidence" data-gap-sources="{{ stages | join(' ') }}" class="gap-row">
+        <details>
+          <summary class="flex cursor-pointer select-none items-center gap-3.5 rounded-[10px] px-3.5 py-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-400/60 sm:px-4">
+            <span class="gap-glyph shrink-0" aria-hidden="true">{{ icon("circle-dashed", "h-4 w-4", "1.75") }}</span>
+            <span class="min-w-0 flex-1">
+              <span class="block text-sm font-medium leading-5 text-slate-100 [overflow-wrap:anywhere]">{{ headline[:1] | upper }}{{ headline[1:] }}</span>
+              <span class="mt-0.5 block text-xs leading-5 text-slate-400">{{ (m.status or "unknown") | replace("_", " ") | capitalize }} · reported by {{ stages | join(" and ") }}</span>
+            </span>
+            {% if sig in ("logs", "metrics", "traces") %}<span class="hidden shrink-0 sm:inline-flex [&>span]:text-[10px]">{{ signal_badge(sig) }}</span>{% endif %}
+            <span class="gap-toggle inline-flex shrink-0 items-center gap-1.5 border-white/[0.08] text-xs font-medium text-slate-400 sm:border-l sm:pl-3.5">
+              <span class="hidden sm:inline">Details</span>
+              <svg class="gap-chev h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </span>
+          </summary>
+          <div class="disclose">
+            <div class="mx-3.5 border-t border-white/[0.06] pb-3.5 pl-[2.875rem] pt-3 sm:mx-4">
+              {% set reasons = g.sources | map(attribute="reason") | unique | list %}
+              {% for r in reasons %}<p class="max-w-[68ch] text-[13px] leading-6 text-slate-300 [overflow-wrap:anywhere]">{{ r[:1] | upper }}{{ r[1:] }}.</p>{% endfor %}
+              <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
+                {% for s in g.sources %}
+                <span class="inline-flex h-[22px] items-center gap-1.5 rounded-md bg-black/25 px-2 font-mono text-[10px] uppercase leading-none tracking-[0.1em] text-slate-400 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]"><span class="text-slate-200">{{ s.source }}</span>{% if s.context %}<span class="normal-case tracking-normal">{{ s.context | lower }}</span>{% endif %}</span>
+                {% endfor %}
+                {% if sig in ("logs", "metrics", "traces") %}<span class="ml-auto sm:hidden">{{ signal_badge(sig) }}</span>{% endif %}
+              </div>
+            </div>
+          </div>
+        </details>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if n_lim %}
+    {% if n_gaps %}<div class="gap-rule mt-6" aria-hidden="true"></div>{% endif %}
+    {#- Indented like a gap row, so the icon sits under the row glyphs and the text on the titles' line. One
+        limitation carries its label inline; several share one label line, then one italic line each. -#}
+    <div data-limitations class="{{ 'pt-5' if n_gaps else '' }} flex items-start gap-3.5 px-3.5 font-inter sm:px-4">
+      <span class="flex w-8 shrink-0 justify-center pt-[3px]" aria-hidden="true">{{ icon("info", "h-4 w-4 text-slate-500", "1.6") }}</span>
+      {% if n_lim == 1 %}
+      <p class="max-w-[72ch] text-[13.5px] italic leading-6 text-slate-400 [overflow-wrap:anywhere]"><span class="mr-1.5 not-italic font-medium text-slate-300">Limitation</span>{{ content.limitations[0] }}</p>
+      {% else %}
+      <div class="min-w-0">
+        <p class="text-[13.5px] font-medium leading-6 text-slate-300">Limitations</p>
+        <ul class="mt-1 space-y-1">{% for line in content.limitations %}<li class="max-w-[72ch] text-[13.5px] italic leading-6 text-slate-400 [overflow-wrap:anywhere]">{{ line }}</li>{% endfor %}</ul>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+    {% endcall %}

@@ -1,0 +1,365 @@
+{% from "_macros.html.j2" import status_pill, signal_badge, collection_state, signal_state, claim_kind, evidence_chip, card, icon, panel_head, action_badge, validation_badge, version_pill, copy_value %}
+    {# ---- Findings: a detective board (after Tackfell) --------------------------------------------------------------
+       A dark slate board (#1a1c23, fine noise, a faint dot grid, a vignette) with one pinned note per finding, in a
+       lane per signal (Logs, Metrics, Traces; a signal without findings gets one empty note). On xl a lane's notes,
+       16rem wide, wrap three to a row, centred; below xl every note stacks, centred, at most 20rem wide. Notes in a
+       row share a height (at least 14.5rem) and each has a slight rest tilt. A steel pin holds each note at its top
+       centre, and a red thread ties each note to the one before it on its row (across the top margin, above the
+       text) and the first note of a row to the nearest note on the row above (from under that note's foot, through
+       the gap, so nothing shows through the glass): read together, a tree in reading order.
+       Each card is tinted glass in its signal's colour (blue logs, emerald metrics, purple traces): the deep tone of
+       the hue at 30–50% over a strong backdrop blur, a diagonal sheen, a light from the pin, a gradient hairline edge
+       in the hue (bright at the top, fading down), a white lip along the top inside edge, and a layered shadow whose
+       far layer is the hue cast onto the board. Each colour also pools faintly on the board behind its card.
+       Secondary text is tinted from the hue (--ink, ≥4.5:1 on the glass). A note: the signal and its place ("2 / 5"),
+       the collection state on the signal's first note when not complete, then the finding. A finding: the indicator as a recessed code
+       chip with Observed or Inferred; then, for an observation that leads with a number, that number large and bold
+       with its unit (short units small, upper case and tracked; long ones, comparisons and identifiers in sentence
+       case) and the rest of the claim as a caption, an error name as a dark code chip; otherwise the claim, clamped
+       to three lines; then the service and how many evidence sources back it (their ids in the tooltip; a
+       contradiction or a broken reference is named). The last finding's footer sits at the card foot. The full claim
+       and its uncertainty stay in each finding's tooltip (and the claim in screen-reader text); a leading service
+       name is dropped from the claim, as it is shown below. A signal without findings shows a radar scope in its
+       hue, "No observations cited" and the reason. The pins are polished steel spheres; the string is a red cord (a
+       dark core, a red body and a sheen) tied under each pin head, casting a shadow.
+       Motion (GSAP): when the board first comes into view each card falls in hanging from its pin, swings through
+       its rest tilt and settles (elastic, a short stagger apart); the string is pulled out, then an empty card's
+       radar sweeps once. Under a mouse a card straightens, lifts, tilts towards the pointer in 3D, its edge and glow
+       brighten and its shadow deepens; its string follows. Reduced motion: nothing moves, the strings are drawn,
+       hover only brightens the light and deepens the shadow. Without GSAP the board and strings still work. #}
+    {% macro finding_text(f) -%}
+    {%- set claim = f.claim | trim -%}
+    {%- if f.service and claim.startswith(f.service ~ " ") %}{% set claim = claim[f.service | length + 1:] %}{% set claim = claim[:1] | upper ~ claim[1:] %}{% endif -%}
+    {{ claim | md }}
+    {%- endmacro %}
+    {% set signals = ["logs", "metrics", "traces"] %}
+    {# Per signal: --hue (the lit accent: edge, glow, indicator), --deep (the tint of the glass body) and --ink (secondary
+       text, tinted from the hue, ≥4.5:1 on the glass). Blue logs, emerald metrics, purple traces. #}
+    {% set hues = {"logs": "96 165 250", "metrics": "52 211 153", "traces": "192 132 252"} %}
+    {% set deeps = {"logs": "23 37 84", "metrics": "4 47 38", "traces": "38 20 84"} %}
+    {% set inks = {"logs": "174 194 228", "metrics": "158 212 190", "traces": "204 188 236"} %}
+    {% set his = {"logs": "147 197 253", "metrics": "110 231 183", "traces": "216 180 254"} %}
+    {% set note_tilts = [-1.5, 1, -0.75, 1.25, -1, 0.75] %}
+    {% set clause_stops = ["over", "in", "for", "at", "from", "during", "with", "across", "on", "within", "per", "by", "and", "since", "after", "before", "to", "of"] %}
+    {% set fns = namespace(total=0) %}
+    {% for s in signals %}{% set fns.total = fns.total + content.findings[s].findings | length %}{% endfor %}
+    {% call card("Multi-signal findings", "findings", fns.total ~ (" finding" if fns.total == 1 else " findings"), extra=ai_scan) %}
+    <div data-findings-board class="inv-board relative overflow-hidden rounded-xl">
+      <svg data-strings="under" aria-hidden="true" class="pointer-events-none absolute inset-0 z-0 h-full w-full overflow-visible"></svg>
+      <div data-deck-grid class="relative z-[1] flex flex-col gap-12 px-4 pb-12 pt-11 xl:gap-11 xl:px-6 xl:pb-14">
+        {% set g = namespace(i=0) %}
+        {% for s in signals %}
+        {% set section = content.findings[s] %}
+        {% set n = section.findings | length %}
+        {% set partial = section.status not in ("completed", "complete") %}
+        {#- A lane per signal: its notes in a row (three to a row from xl, wrapping; stacked and centred below xl). -#}
+        <section data-lane="{{ s }}" aria-label="{{ s }} findings" class="lane relative isolate" style="--hue: {{ hues[s] }}">
+          <h3 class="sr-only">{{ s | capitalize }}: {{ n }} {{ "finding" if n == 1 else "findings" }}{{ ", " ~ section.status | replace("_", " ") if partial }}</h3>
+          <ol class="mx-auto grid max-w-[20rem] auto-rows-fr gap-12 xl:flex xl:max-w-[52rem] xl:flex-wrap xl:justify-center xl:gap-x-7 xl:gap-y-12">
+            {% for f in (section.findings if section.findings else [none]) %}
+            {% set tilt = note_tilts[g.i % (note_tilts | length)] %}{% set g.i = g.i + 1 %}
+            <li data-deck="{{ s }}" data-r="{{ tilt }}" class="deck flex min-h-[14.5rem] min-w-0 flex-col rounded-xl px-6 pb-6 pt-10 xl:w-64 xl:shrink-0" style="--hue: {{ hues[s] }}; --deep: {{ deeps[s] }}; --ink: {{ inks[s] }}; --hue-hi: {{ his[s] }}; --r: {{ tilt }}deg"{% if f %} title="{{ f.claim }}{{ ' · Uncertainty: ' ~ f.uncertainty if f.uncertainty }}"{% endif %}>
+              <span aria-hidden="true" class="deck-glow"></span>
+              <span aria-hidden="true" class="deck-pin"></span>
+              <div aria-hidden="true" class="relative flex items-baseline justify-between gap-3">
+                <p class="flex min-w-0 items-center gap-2.5 font-inter text-[17px] font-bold leading-none tracking-[-0.02em] text-[#F5F6F8]"><span class="deck-dot"></span>{{ s | capitalize }}</p>
+                <span class="shrink-0 font-mono text-[11px] tracking-wide tabular-nums text-slate-400">{{ (loop.index ~ " / " ~ n) if f else "0 findings" }}</span>
+              </div>
+              {#- Collection state, on the signal's first note only when not complete: neutral, a drawn glyph (half-filled
+                  circle for partial, an open circle otherwise) and the word; no warning colour. -#}
+              {% if loop.first and partial %}
+              <p data-collection-state="{{ section.status }}" class="relative mt-2 flex items-center gap-1.5 pl-[18px] font-inter text-xs font-medium text-slate-400">
+                <svg aria-hidden="true" viewBox="0 0 10 10" class="h-2.5 w-2.5 shrink-0"><circle cx="5" cy="5" r="4.25" fill="none" stroke="currentColor" stroke-width="1.1"/>{% if section.status == "partial" %}<path d="M5 0.75 A4.25 4.25 0 0 0 5 9.25 Z" fill="currentColor"/>{% endif %}</svg>
+                {{ section.status | replace("_", " ") | capitalize }}
+              </p>
+              {% endif %}
+              {% if not f %}
+              <div class="relative my-auto flex flex-col items-center pt-6 text-center">
+                {# A radar scope in the hue: rings, crosshairs and one sweep. It sweeps once when the board lands. #}
+                <svg aria-hidden="true" viewBox="0 0 120 120" class="deck-radar mb-5 h-24 w-24 overflow-visible">
+                  <defs>
+                    <radialGradient id="radar-bg-{{ s }}"><stop offset="0" stop-color="rgb(var(--hue))" stop-opacity="0.14"/><stop offset="1" stop-color="rgb(var(--hue))" stop-opacity="0"/></radialGradient>
+                    <linearGradient id="radar-sweep-{{ s }}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="rgb(var(--hue))" stop-opacity="0"/><stop offset="1" stop-color="rgb(var(--hue))" stop-opacity="0.38"/></linearGradient>
+                  </defs>
+                  <circle cx="60" cy="60" r="58" fill="url(#radar-bg-{{ s }})"/>
+                  <g fill="none" stroke="rgb(var(--hue))" stroke-width="1">
+                    <circle cx="60" cy="60" r="57" stroke-opacity="0.32"/>
+                    <circle cx="60" cy="60" r="40" stroke-opacity="0.2"/>
+                    <circle cx="60" cy="60" r="22" stroke-opacity="0.14"/>
+                    <path d="M60 3 V117 M3 60 H117" stroke-opacity="0.1"/>
+                  </g>
+                  <g data-radar-sweep transform="rotate(-38 60 60)">
+                    <path d="M60 60 L117 60 A57 57 0 0 0 103.7 23.4 Z" fill="url(#radar-sweep-{{ s }})"/>
+                    <path d="M60 60 L117 60" stroke="rgb(var(--hue))" stroke-opacity="0.7" stroke-width="1"/>
+                  </g>
+                  <circle cx="60" cy="60" r="2.5" fill="rgb(var(--hue-hi))"/>
+                </svg>
+                <p class="font-inter text-[15px] font-semibold tracking-[-0.01em] text-white">No observations cited</p>
+                <p class="mt-1.5 max-w-[13rem] font-inter text-[13px] leading-5 text-[rgb(var(--ink))]">{{ "No findings were supplied by F2." if section.status == "unavailable" else "No findings." }}</p>
+              </div>
+              {% else %}
+              {% set claim = f.claim | trim %}
+              {% if f.service and claim.startswith(f.service ~ " ") %}{% set claim = claim[f.service | length + 1:] %}{% endif %}
+              {#- Words, with a quoted phrase ('POST /payments/charge') kept as one token. -#}
+              {% set tk = namespace(out=[], buf=[]) %}
+              {% for w in claim.split() %}
+                {% set tail = w.rstrip(",.;:)") %}
+                {% if tk.buf %}{% set tk.buf = tk.buf + [w] %}{% if tail.endswith("'") or tail.endswith('"') %}{% set tk.out = tk.out + [tk.buf | join(" ")] %}{% set tk.buf = [] %}{% endif %}
+                {% elif (w.startswith("'") or w.startswith('"')) and not (tail | length > 1 and (tail.endswith("'") or tail.endswith('"'))) %}{% set tk.buf = [w] %}
+                {% else %}{% set tk.out = tk.out + [w] %}{% endif %}
+              {% endfor %}
+              {% set words = tk.out + ([tk.buf | join(" ")] if tk.buf else []) %}
+              {% set fx = namespace(num=none, unit=[], done=false, rest=[]) %}
+              {% if f.claim_kind == "observation" %}
+              {% for w in words %}
+                {% set bare = w.strip(",.;:'\"()") %}
+                {% set quoted = w.startswith("'") or w.startswith('"') %}
+                {% set paren1 = w.startswith("(") and w.rstrip(",.;:").endswith(")") %}
+                {% if fx.num is none %}
+                  {% if loop.index0 < 8 and bare and bare.rstrip("%").replace(".", "", 1).isdigit() %}{% set fx.num = bare %}{% endif %}
+                {% elif not fx.done %}
+                  {% if w.startswith("(") %}{% set fx.done = true %}{% if not paren1 %}{% set fx.rest = [w] %}{% endif %}
+                  {% elif quoted %}
+                  {% elif bare in clause_stops and fx.unit[:1] != ["vs"] %}{% set fx.done = true %}{% set fx.rest = [w] %}
+                  {% else %}{% set fx.unit = fx.unit + [bare] %}{% if w.endswith(",") or w.endswith(".") or w.endswith(";") %}{% set fx.done = true %}{% endif %}{% endif %}
+                {% else %}
+                  {% if quoted %}{% if fx.rest and fx.rest[-1] in clause_stops %}{% set fx.rest = fx.rest[:-1] %}{% endif %}
+                  {% elif not paren1 %}{% set fx.rest = fx.rest + [w] %}{% endif %}
+                {% endif %}
+              {% endfor %}
+              {% endif %}
+              {#- A long decimal reads to two places (0.1995… → 0.20); the exact value is in the figure's tooltip. -#}
+              {% set fig = fx.num if (fx.num is none or "." not in fx.num or fx.num.endswith("%") or (fx.num.split(".")[1] | length) <= 2) else ("%.2f" | format(fx.num | float)) %}
+              {% set aside = claim.split("(", 1)[1].split(")", 1)[0] if "(" in claim and ")" in claim else "" %}
+              {% set raised = aside if aside and " " not in aside and (aside.endswith("Error") or aside.endswith("Exception")) else "" %}
+              {% set rest = (fx.rest | join(" ")).strip(" ,;.") %}
+              {% set ev = namespace(ids=[], against=0, broken=0) %}
+              {% for link in f.evidence_links %}
+                {% set ev.ids = ev.ids + [link.evidence_id ~ " · " ~ link.relation | replace("_", " ") ~ (" · reference " ~ ("invalid" if link.reference_valid is sameas false else "unresolved") if link.reference_valid is not sameas true else "")] %}
+                {% if link.relation == "contradicts" %}{% set ev.against = ev.against + 1 %}{% endif %}
+                {% if link.reference_valid is not sameas true %}{% set ev.broken = ev.broken + 1 %}{% endif %}
+              {% endfor %}
+              {% set k = f.evidence_links | length %}
+              <div class="entry relative mt-5 flex min-w-0 flex-1 flex-col">
+                <div class="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                  <span class="deck-code min-w-0 break-all" title="{{ f.indicator or s }}">{{ f.indicator or s }}</span>
+                  <span class="inline-flex shrink-0 items-center gap-1.5 font-inter text-[11px] font-medium text-[rgb(var(--ink))]"><span aria-hidden="true" class="h-[5px] w-[5px] rounded-full {{ 'bg-[rgb(var(--hue-hi))]' if f.claim_kind == 'observation' else 'border border-[rgb(var(--ink))]' }}"></span>{{ "Observed" if f.claim_kind == "observation" else "Inferred" }}</span>
+                </div>
+                {% if fx.num is not none %}
+                <div class="sr-only">{{ finding_text(f) }}</div>
+                <div aria-hidden="true" class="mt-4">
+                  <p class="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1"><span class="deck-fig break-all font-inter text-4xl font-bold leading-none tracking-[-0.04em] tabular-nums text-white"{% if fig != fx.num %} title="{{ fx.num }}"{% endif %}>{{ fig }}</span>{% if fx.unit %}{% set unit = fx.unit | join(" ") %}{% if fx.unit | length <= 2 and "_" not in unit and fx.unit[0] != "vs" %}<span class="min-w-0 break-words font-inter text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[rgb(var(--ink))]">{{ unit }}</span>{% else %}<span class="min-w-0 basis-full break-words font-inter text-[12.5px] font-medium leading-5 text-[rgb(var(--ink))]">{{ unit }}</span>{% endif %}{% endif %}</p>
+                  {% if raised or rest %}<p class="mt-3 line-clamp-3 break-words font-inter text-[13px] leading-[1.65] text-[rgb(var(--ink))]">{% if raised %}<span class="deck-code deck-code-err">{{ raised }}</span>{% if rest %} {% endif %}{% endif %}{{ rest }}</p>{% endif %}
+                </div>
+                {% else %}
+                <div class="deck-claim mt-3.5 line-clamp-4 break-words font-inter text-[14px] font-medium leading-[1.6] tracking-[-0.006em] text-[#F1F1F4] [&_p]:m-0 [&_p]:inline">{{ finding_text(f) }}</div>
+                {% endif %}
+                <p class="mt-auto flex min-w-0 items-center gap-1.5 pt-5 font-inter text-[11.5px] text-[rgb(var(--ink))]">
+                  {% if f.service %}<span class="min-w-0 truncate">{{ f.service }}</span><span aria-hidden="true" class="opacity-40">·</span>{% endif %}
+                  <span data-evidence-count="{{ k }}" class="shrink-0 cursor-default tabular-nums" title="{{ ev.ids | join('\n') }}">{{ k }} {{ "source" if k == 1 else "sources" }}</span>
+                  {% if ev.against %}<span aria-hidden="true" class="opacity-40">·</span><span class="shrink-0 text-rose-300">{{ ev.against }} against</span>{% endif %}
+                  {% if ev.broken %}<span aria-hidden="true" class="opacity-40">·</span><span class="shrink-0 text-slate-300">{{ ev.broken }} unresolved</span>{% endif %}
+                </p>
+                {#- On the initial report only: a stamp under a hairline at the note's foot (a dashed ring, the page's
+                    glyph for "not final"), on its own row so the service keeps the footer's full width. -#}
+                {% if preliminary %}<p data-preliminary class="mt-3.5 flex items-center gap-1.5 border-t border-white/[0.08] pt-3 font-mono text-[10px] font-medium uppercase leading-none tracking-[0.14em] text-[rgb(var(--ink))]" title="From the first incident snapshot; the final report may change it"><svg aria-hidden="true" viewBox="0 0 10 10" class="h-2.5 w-2.5 shrink-0"><circle cx="5" cy="5" r="4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-dasharray="2 1.6"/></svg>Preliminary<span class="normal-case tracking-normal opacity-70">· first snapshot</span></p>{% endif %}
+              </div>
+              {% endif %}
+            </li>
+            {% endfor %}
+          </ol>
+        </section>
+        {% endfor %}
+      </div>
+      <svg data-strings="over" aria-hidden="true" class="pointer-events-none absolute inset-0 z-[2] h-full w-full overflow-visible"></svg>
+    </div>
+    <style>
+      /* The board: dark slate with fine noise, a faint dot grid and a vignette, pressed into the panel. */
+      .inv-board {
+        background:
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.045 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+          radial-gradient(130% 100% at 50% 30%, transparent 50%, rgb(0 0 0 / 0.38)),
+          radial-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1.4px) 0 0 / 20px 20px,
+          #1a1c23;
+        border: 1px solid rgb(255 255 255 / 0.06);
+        box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), inset 0 2px 12px rgb(0 0 0 / 0.55);
+      }
+      /* Each signal's colour pools faintly on the board behind its lane, so the glass has light to bend. */
+      .lane::before { content: ""; position: absolute; inset: -32px -8%; z-index: -1; pointer-events: none;
+        background: radial-gradient(55% 60% at 50% 55%, rgb(var(--hue) / 0.09), transparent 75%); }
+      /* A card: tinted glass. The body is the signal's deep tone (--deep) at 40–60% over a strong backdrop blur, lit
+         from the pin by its hue; the edge is a gradient hairline in the hue, bright at the top and fading down
+         (::after, masked to a 1px ring); a white 1px highlight sits along the top inside edge, like the lip of real
+         glass; the shadow is layered and cast down. --r is the rest tilt; --glow (0..1) drives light, edge and shadow. */
+      @property --glow { syntax: "<number>"; inherits: true; initial-value: 0.6; }
+      .deck { --glow: 0.6; position: relative; isolation: isolate; transform: rotate(var(--r, 0deg));
+        border: 1px solid transparent;
+        background:
+          linear-gradient(118deg, rgb(255 255 255 / 0.075), rgb(255 255 255 / 0.015) 32%, transparent 46%) padding-box,
+          radial-gradient(130% 55% at 50% 0%, rgb(var(--hue) / 0.13), transparent 70%) padding-box,
+          linear-gradient(180deg, rgb(var(--deep) / 0.5), rgb(var(--deep) / 0.3) 55%, rgb(var(--deep) / 0.4)) padding-box;
+        -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%);
+        box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 -1px 0 rgb(0 0 0 / 0.3),
+          0 1px 2px rgb(0 0 0 / 0.5), 0 18px 30px -14px rgb(0 0 0 / 0.65), 0 40px 60px -26px rgb(var(--hue) / calc(0.1 + var(--glow) * 0.12));
+        transition: box-shadow 450ms var(--ease-out), --glow 450ms var(--ease-out); }
+      .deck::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+        background: linear-gradient(180deg, rgb(var(--hue) / calc(0.4 + var(--glow) * 0.35)), rgb(var(--hue) / 0.22) 38%, rgb(var(--hue) / 0.1));
+        -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+        mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; }
+      /* The top lip: a short bright line where the light from the pin catches the edge. */
+      .deck::before { content: ""; position: absolute; top: -1px; left: 18%; right: 18%; height: 1px; pointer-events: none; z-index: 1;
+        background: linear-gradient(90deg, transparent, rgb(var(--hue-hi) / 0.9), rgb(255 255 255 / 0.9) 50%, rgb(var(--hue-hi) / 0.9), transparent); }
+      .deck-glow { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; z-index: -1; opacity: var(--glow); transition: opacity 450ms var(--ease-out); }
+      .deck-glow::after { content: ""; position: absolute; left: 50%; top: -120px; width: 340px; height: 260px; translate: -50% 0;
+        background: radial-gradient(closest-side, rgb(var(--hue) / 0.42), rgb(var(--hue) / 0.1) 60%, transparent); }
+      /* The title's anchor: a lit bead in the hue, a bright core inside a soft ring of its own light. */
+      .deck-dot { width: 8px; height: 8px; flex: none; border-radius: 9999px;
+        background: radial-gradient(circle at 35% 35%, rgb(255 255 255 / 0.85), rgb(var(--hue-hi)) 45%, rgb(var(--hue)));
+        box-shadow: 0 0 0 3px rgb(var(--hue) / 0.18), 0 1px 6px rgb(var(--hue) / 0.55); }
+      .entry + .entry { border-top: 1px solid rgb(var(--hue) / 0.14); }
+      /* Code: a recessed dark chip with a faint inner edge; the indicator reads in the hue, an error name in white. */
+      .deck-code, .deck-claim code { display: inline-block; max-width: 100%; vertical-align: baseline; border-radius: 6px; padding: 2px 7px;
+        font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11.5px; line-height: 1.5; letter-spacing: 0;
+        color: rgb(var(--hue-hi)); background: rgb(0 0 0 / 0.38);
+        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07), inset 0 1px 2px rgb(0 0 0 / 0.4); }
+      .deck-code-err, .deck-claim code { color: #F4F4F5; font-size: 11px; padding: 1px 6px; }
+      .deck-fig { text-shadow: 0 0 28px rgb(var(--hue) / 0.35); }
+      /* The pin: a polished steel sphere. A specular point, a soft falloff to a dark rim, a thin bevel and a contact shadow
+         cast down and right; it anchors the string. */
+      .deck-pin { position: absolute; top: 10px; left: 50%; width: 16px; height: 16px; translate: -50% 0; border-radius: 9999px; pointer-events: none; z-index: 3;
+        background:
+          radial-gradient(circle at 34% 28%, rgb(255 255 255) 0 7%, rgb(255 255 255 / 0) 24%),
+          radial-gradient(circle at 70% 82%, rgb(186 198 214 / 0.55), transparent 45%),
+          linear-gradient(145deg, #e2e8f0 0%, #a3adbb 38%, #5b6474 72%, #2a303a 100%);
+        box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.35), inset 0 -2px 3px rgb(0 0 0 / 0.35),
+          0 0 0 0.5px rgb(0 0 0 / 0.6), 1px 3px 2px rgb(0 0 0 / 0.55), 4px 8px 9px rgb(0 0 0 / 0.38); }
+      /* String: a twisted red cord, three strokes: a dark core, the red body and a fine diagonal twist highlight,
+         with a shadow cast onto what lies under it. */
+      [data-strings] path { fill: none; stroke-linecap: round; }
+      [data-strings] path:nth-child(1) { stroke: #6f1414; stroke-width: 3; }
+      [data-strings] path:nth-child(2) { stroke: #d33a3a; stroke-width: 2; }
+      [data-strings] path:nth-child(3) { stroke: rgb(255 190 182 / 0.5); stroke-width: 0.6; transform: translateY(-0.6px); }
+      [data-strings] { filter: drop-shadow(0 4px 2.5px rgb(0 0 0 / 0.55)); }
+      /* Hover: the light brightens, the edge lights and the shadow deepens; GSAP adds the lift and 3D tilt ([data-gsap]). */
+      .deck.is-up, [data-findings-board]:not([data-gsap]) .deck:hover { --glow: 1; z-index: 2;
+        box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), inset 0 -1px 0 rgb(0 0 0 / 0.3),
+          0 2px 6px rgb(0 0 0 / 0.5), 0 30px 46px -16px rgb(0 0 0 / 0.75), 0 56px 80px -28px rgb(var(--hue) / 0.26); }
+      @media (prefers-reduced-motion: no-preference) {
+        [data-findings-board]:not([data-gsap]) .deck { transition: transform 300ms var(--ease-out), box-shadow 450ms var(--ease-out), --glow 450ms var(--ease-out); }
+        [data-findings-board]:not([data-gsap]) .deck:hover { transform: rotate(0deg) translateY(-4px); }
+      }
+    </style>
+    <script>
+      (() => {
+        const root = document.querySelector("[data-findings-board]");
+        if (!root) return;
+        const grid = root.querySelector("[data-deck-grid]");
+        const decks = [...grid.querySelectorAll("[data-deck]")];
+        const layers = { under: root.querySelector('[data-strings="under"]'), over: root.querySelector('[data-strings="over"]') };
+        const svg = Object.values(layers);
+        const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+        const fine = matchMedia("(hover: hover) and (pointer: fine)");
+        const NS = "http://www.w3.org/2000/svg";
+        const tiltOf = (d) => parseFloat(d.dataset.r || "0");
+
+        /* Logs → Metrics → Traces, pin to pin, nearly taut. On one row the string lies over the cards' top margin;
+           between stacked cards it runs through the gap, under the upper card's foot. Each string is a cord and a thin
+           highlight, paired in a <g>. */
+        const draw = () => {
+          const b = root.getBoundingClientRect();
+          const at = (d) => { const p = d.querySelector(".deck-pin").getBoundingClientRect(); return [p.left + p.width / 2 - b.left, p.top + p.height / 2 - b.top]; };
+          const sorted = { under: [], over: [] };
+          const pins = decks.map(at);
+          /* Each note is tied to the note before it on its row; the first note of a row, to the nearest note on the row
+             above (the thread drops through the gap from that note's foot). Read together: a tree. */
+          decks.forEach((d, i) => {
+            if (!i) return;
+            let j = i - 1;
+            const row = Math.abs(pins[j][1] - pins[i][1]) < 40 && pins[j][0] < pins[i][0];
+            if (!row) {
+              const above = pins.slice(0, i).map((p, k) => [p, k]).filter(([p]) => p[1] < pins[i][1] - 40);
+              if (!above.length) return;
+              const top = Math.max(...above.map(([p]) => p[1]));
+              j = above.filter(([p]) => p[1] > top - 40).sort((a, c) => Math.abs(a[0][0] - pins[i][0]) - Math.abs(c[0][0] - pins[i][0]))[0][1];
+            }
+            let [x1, y1] = pins[j]; let [x2, y2] = pins[i];
+            if (!row) y1 = decks[j].getBoundingClientRect().bottom - b.top - 8;
+            /* The cord is tied round each pin's shaft: stop it at the rim of the head, so the head sits on top. */
+            const len = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / len, uy = (y2 - y1) / len, rim = 6.5;
+            if (row) { x1 += ux * rim; y1 += uy * rim + 1.5; }
+            x2 -= ux * rim; y2 -= uy * rim - 1.5;
+            const mx = (x1 + x2) / 2 + (row ? 0 : 4), my = (y1 + y2) / 2 + (row ? 8 : 0);
+            sorted[row ? "over" : "under"].push(`M${x1},${y1} Q${mx},${my} ${x2},${y2}`);
+          });
+          Object.entries(sorted).forEach(([k, ds]) => {
+            const layer = layers[k];
+            while (layer.childNodes.length > ds.length) layer.lastChild.remove();
+            while (layer.childNodes.length < ds.length) { const g = document.createElementNS(NS, "g"); g.append(...[0, 1, 2].map(() => document.createElementNS(NS, "path"))); layer.append(g); }
+            ds.forEach((d, i) => layer.childNodes[i].childNodes.forEach((path) => path.setAttribute("d", d)));
+          });
+        };
+        new ResizeObserver(() => draw()).observe(grid);
+        draw();
+
+        /* The string is pulled out pin to pin: the core and the body draw along their length, then the twist shows. */
+        const pull = () => {
+          draw();
+          gsap.set(svg, { autoAlpha: 1 });
+          svg.flatMap((l) => [...l.querySelectorAll("g")]).forEach((g, i) => {
+            const [core, body, twist] = g.childNodes;
+            gsap.set(twist, { opacity: 0 });
+            [core, body].forEach((p) => {
+              const len = p.getTotalLength();
+              gsap.fromTo(p, { strokeDasharray: len, strokeDashoffset: len },
+                { strokeDashoffset: 0, duration: 0.55, delay: i * 0.14, ease: "power2.inOut", onComplete: () => gsap.set(p, { clearProps: "strokeDasharray,strokeDashoffset" }) });
+            });
+            gsap.to(twist, { opacity: 1, duration: 0.3, delay: i * 0.14 + 0.5, clearProps: "opacity" });
+          });
+        };
+        /* The swing: each card hangs from its pin (transform-origin at the pin) and falls in on a wide arc, then swings
+           through its rest tilt and settles, like a card let go on a pin. Then the string, then the empty radar sweeps. */
+        const swing = [16, -13, 11, -9, 14, -12];
+        const gap = Math.min(0.07, 0.6 / decks.length), landed = 0.5 + gap * (decks.length - 1);
+        const drop = () => gsap.timeline()
+          .fromTo(decks, { y: -26, autoAlpha: 0, rotation: (i) => swing[i % swing.length] },
+            { y: 0, autoAlpha: 1, duration: 0.5, ease: "power2.out", stagger: gap }, 0)
+          .to(decks, { rotation: (i, d) => tiltOf(d), duration: 1.5, ease: "elastic.out(1, 0.38)", stagger: gap, onUpdate: draw }, 0)
+          .add(pull, landed)
+          .add(() => { const sweeps = root.querySelectorAll("[data-radar-sweep]");
+            if (sweeps.length) gsap.fromTo(sweeps, { rotation: -38 - 360 }, { rotation: -38, duration: 1.6, ease: "power2.inOut", svgOrigin: "60 60" }); }, landed + 0.15);
+
+        /* GSAP is the page's one copy (base.html.j2 loads it); wait briefly for it, otherwise keep the CSS fallback. */
+        const start = () => {
+          if (!window.gsap) return;
+          root.setAttribute("data-gsap", "");
+          const animate = motion.matches;
+          decks.forEach((d) => gsap.set(d, { rotation: tiltOf(d), transformPerspective: 1100, transformOrigin: "50% 18px" }));
+          if (animate) {
+            gsap.set([...decks, ...svg], { autoAlpha: 0 });
+            const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { drop(); io.disconnect(); } }, { threshold: 0.15 });
+            io.observe(grid);
+          }
+          if (!fine.matches) return;
+          /* Hover: straighten and lift, then lean a few degrees towards the pointer; the string follows every frame. */
+          decks.forEach((d) => {
+            d.addEventListener("pointerenter", () => {
+              d.classList.add("is-up");
+              if (animate) gsap.to(d, { rotation: 0, y: -6, duration: 0.45, ease: "power3.out", overwrite: "auto", onUpdate: draw });
+            });
+            d.addEventListener("pointermove", (e) => {
+              if (!animate) return;
+              const r = d.getBoundingClientRect();
+              const px = (e.clientX - r.left) / r.width - 0.5, py = (e.clientY - r.top) / r.height - 0.5;
+              gsap.to(d, { rotationY: px * 7, rotationX: -py * 6, duration: 0.5, ease: "power2.out", overwrite: "auto", onUpdate: draw });
+            });
+            d.addEventListener("pointerleave", () => {
+              d.classList.remove("is-up");
+              if (animate) gsap.to(d, { rotation: tiltOf(d), rotationX: 0, rotationY: 0, y: 0, duration: 0.6, ease: "power3.out", overwrite: "auto", onUpdate: draw });
+            });
+          });
+        };
+        const wait = (t0) => window.gsap ? start() : (performance.now() - t0 < 1500 ? requestAnimationFrame(() => wait(t0)) : null);
+        wait(performance.now());
+      })();
+    </script>
+    {% endcall %}

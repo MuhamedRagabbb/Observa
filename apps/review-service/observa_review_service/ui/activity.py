@@ -117,6 +117,8 @@ def activity_for(doc: dict, runs_dir: Path, *, published: bool = False,
     for event in events:
         by_stage[event["stage"]] = event
     services = [{"name": stage, "event": by_stage[stage]} for stage in by_stage]
-    stale = bool(updated and not published and (datetime.now(timezone.utc) - updated).total_seconds() > 300)
+    # A terminal failure is an answer, not silence: it must not read as "Stalled".
+    stale = bool(updated and not published and not (latest and latest["status"] == "failed")
+                 and (datetime.now(timezone.utc) - updated).total_seconds() > 300)
     return {"events": list(reversed(events)), "services": services, "summary": summary,
             "updated": updated, "active_alerts": active, "stale": stale}

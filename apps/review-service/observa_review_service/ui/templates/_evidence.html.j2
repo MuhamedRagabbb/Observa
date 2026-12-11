@@ -1,38 +1,212 @@
-{% from "_macros.html.j2" import card, signal_badge, icon %}
-{% call card("Evidence register", "evidence-register", (content.evidence_register | length) ~ " references", "shield", "emerald") %}
-{% set ref_styles = {
-  "valid": ("Resolved", "text-emerald-300", "check"),
-  "invalid": ("Invalid", "text-rose-300", "warning"),
-  "unresolved": ("Unresolved", "text-slate-300", "warning"),
+{% from "_macros.html.j2" import card, signal_badge, icon, cite_group %}
+{#- Evidence register: every evidence reference the report cites, grouped by the run that captured it. The run id is
+    said once, in a group header that also folds the group away. Each row is a floating glass strip: the evidence id
+    as a mono chip, the signal, the services it touched, one citation chip per claim type it backs (details on hover
+    or focus) and whether the reference resolved, as a small mark and its word. -#}
+{% set reg = content.evidence_register %}
+{#- claim_ref -> (short ref, the claim's own words), so a citation names what it backs, not an opaque id. -#}
+{% set lk = namespace(d={}) %}
+{% for sig in ["logs", "metrics", "traces"] %}{% for f in content.findings[sig].findings %}
+{% set _ = lk.d.update({f.finding_id: (sig ~ " · " ~ f.finding_id.split(":")[-1], f.claim)}) %}
+{% endfor %}{% endfor %}
+{% set rc = content.root_cause %}
+{% if rc.leading %}{% set _ = lk.d.update({rc.leading.candidate_id: ("Leading cause", rc.leading.description)}) %}{% endif %}
+{% for alt in rc.alternatives %}{% set _ = lk.d.update({alt.candidate_id: ("Alternative cause", alt.description)}) %}{% endfor %}
+{% for r in content.recommendations.ranked %}{% set _ = lk.d.update({r.recommendation_id: ("Rank " ~ r.rank, r.action)}) %}{% endfor %}
+{% for r in content.recommendations.other_options %}{% set _ = lk.d.update({r.recommendation_id: ("Also considered", r.action)}) %}{% endfor %}
+{#- Runs in the order the register first cites them. -#}
+{% set runs = namespace(ids=[]) %}
+{% for e in reg %}{% if e.snapshot_id not in runs.ids %}{% set runs.ids = runs.ids + [e.snapshot_id] %}{% endif %}{% endfor %}
+{% set meta = (reg | length) ~ (" reference" if reg | length == 1 else " references") ~ ((" · " ~ (runs.ids | length) ~ " runs") if runs.ids | length > 1 else "") %}
+{% call card("Evidence register", "evidence-register", meta) %}
+<style>
+  .ev-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+  .ev-table thead th { padding: 0 0.625rem 0.75rem; text-align: left; font: 500 12px/1rem Inter, ui-sans-serif, system-ui, sans-serif; color: rgb(148 163 184); }
+  .ev-table thead th:first-child { padding-left: 0; }
+  .ev-table thead th:last-child { padding-right: 0; text-align: right; }
+  .ev-table thead tr { box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.07); }
+  /* Run group header: the run id said once, with a toggle that folds the group. */
+  .ev-run-head th { padding: 1.5rem 0 0.5rem; text-align: left; font-weight: 400; }
+  .ev-group:first-of-type .ev-run-head th { padding-top: 1.125rem; }
+  .ev-run-btn { display: flex; width: 100%; align-items: center; gap: 0.625rem; border-radius: 8px; padding: 0.25rem 0; outline: none; cursor: pointer; }
+  .ev-run-btn:focus-visible { box-shadow: 0 0 0 2px rgb(56 189 248 / 0.55); }
+  .ev-run-btn .ev-chev { transition: transform 300ms var(--ease-out); }
+  .ev-group[data-collapsed] .ev-chev { transform: rotate(-90deg); }
+  .ev-group[data-collapsed] .ev-row { display: none; }
+  .ev-run-rule { flex: 1; height: 1px; background: linear-gradient(90deg, rgb(255 255 255 / 0.08), rgb(255 255 255 / 0.03) 70%, transparent); }
+  /* Rows: no grid. A gradient hairline between rows; hovering lifts a glass strip lit where the pointer is. */
+  .ev-row { position: relative; isolation: isolate; }
+  .ev-row > td { padding: 0.875rem 0.625rem; vertical-align: middle; }
+  .ev-row > td:first-child { padding-left: 0; }
+  .ev-row > td:last-child { padding-right: 0; text-align: right; }
+  .ev-rule { position: absolute; top: 0; left: 0; right: 0; height: 1px; pointer-events: none;
+    background: linear-gradient(90deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.035) 70%, transparent); }
+  .ev-glass { position: absolute; inset: 3px -12px; z-index: -1; border-radius: 12px; opacity: 0; pointer-events: none;
+    background: radial-gradient(320px circle at var(--mx, 30%) var(--my, 50%), rgb(255 255 255 / 0.055), transparent 70%),
+      linear-gradient(180deg, rgb(255 255 255 / 0.03), rgb(255 255 255 / 0.012));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), inset 0 0 0 1px rgb(255 255 255 / 0.05), 0 14px 30px -22px rgb(0 0 0 / 0.9);
+    transition: opacity 250ms var(--ease-out); }
+  .ev-row:hover .ev-glass, .ev-row:focus-within .ev-glass { opacity: 1; }
+  .ev-row:hover .ev-id { color: #fff; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), inset 0 0 0 1px rgb(255 255 255 / 0.14); }
+  .ev-id { display: inline-flex; max-width: 100%; align-items: center; height: 24px; padding: 0 0.5rem; border-radius: 6px;
+    font: 500 12px/1 "JetBrains Mono", ui-monospace, monospace; color: rgb(203 213 225); background: rgb(0 0 0 / 0.28);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), inset 0 0 0 1px rgb(255 255 255 / 0.08); transition: color 200ms, box-shadow 200ms; }
+  /* Citation chips and their hover card. */
+  .ev-cites { position: relative; }
+  .ev-cite { display: inline-flex; height: 24px; align-items: center; gap: 0.3125rem; padding: 0 0.4375rem; border-radius: 6px; cursor: default; outline: none;
+    font: 500 12px/1 Inter, ui-sans-serif, system-ui, sans-serif; color: rgb(203 213 225); white-space: nowrap;
+    background: rgb(255 255 255 / 0.035); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), inset 0 0 0 1px rgb(255 255 255 / 0.07);
+    transition: background-color 200ms, box-shadow 200ms, color 200ms; }
+  .ev-cite:hover, .ev-cite:focus-visible { color: #fff; background: rgb(255 255 255 / 0.06); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), inset 0 0 0 1px rgb(255 255 255 / 0.16); }
+  .ev-cite:focus-visible { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16), 0 0 0 2px rgb(56 189 248 / 0.55); }
+  .ev-cite-con { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), inset 0 0 0 1px rgb(251 113 133 / 0.30); }
+  .ev-cite-n { font: 500 11px/1 "JetBrains Mono", ui-monospace, monospace; font-variant-numeric: tabular-nums; color: rgb(148 163 184); }
+  .ev-pop { position: absolute; z-index: 30; left: var(--pop-x, 0px); bottom: calc(100% + 4px); width: 20rem; max-width: calc(100vw - 3rem);
+    display: flex; flex-direction: column; gap: 0.125rem; padding: 0.5rem; border-radius: 10px; white-space: normal; text-align: left;
+    font: 400 12px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; color: rgb(203 213 225);
+    background: rgb(22 24 29 / 0.94); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    /* The card floats above its row, so its shadow falls upward and never dims the chips it describes. */
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), inset 0 0 0 1px rgb(255 255 255 / 0.09), 0 -14px 36px -14px rgb(0 0 0 / 0.75), 0 2px 4px -2px rgb(0 0 0 / 0.5);
+    opacity: 0; visibility: hidden; transform: translateY(4px); pointer-events: none;
+    transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out), visibility 0s linear 180ms; }
+  .ev-cite:hover .ev-pop, .ev-cite:focus-visible .ev-pop { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+  .ev-pop-head { padding: 0.125rem 0.375rem 0.375rem; font-size: 11px; color: rgb(148 163 184); }
+  .ev-pop-row { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 0.5rem; padding: 0.375rem; border-radius: 6px; }
+  .ev-pop-row + .ev-pop-row { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05); }
+  .ev-pop-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 0.125rem; color: rgb(226 232 240); }
+  /* Narrow column (the sidebar layout at 1024, tablets, phones): each row becomes a two-line block, keyed to the
+     register's own width rather than the viewport. Line one: id, signal and services, status on the right;
+     line two: the citation chips. Column headers stay for assistive tech only. */
+  .ev-wrap { container: ev / inline-size; }
+  .ev-svc-inline { display: none; }
+  @container ev (max-width: 759px) {
+    .ev-table, .ev-table tbody, .ev-table tr, .ev-table th, .ev-table td { display: block; }
+    .ev-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .ev-table .ev-run-head th { padding-top: 1.25rem; }
+    .ev-table .ev-group:first-of-type .ev-run-head th { padding-top: 0; }
+    .ev-row { display: grid !important; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.75rem 1rem; padding: 0.875rem 0; }
+    .ev-row > td { padding: 0 !important; text-align: left !important; }
+    .ev-row > td.ev-c-sig { display: flex !important; min-width: 0; align-items: center; gap: 1rem; }
+    .ev-svc-inline { display: contents; }
+    .ev-c-sig > [data-signal] { min-width: 5.25rem; }
+    .ev-row > td.ev-c-svc { display: none !important; }
+    .ev-row > td.ev-c-cite { grid-column: 1 / -1; }
+    .ev-row > td.ev-c-ref { grid-row: 1; grid-column: 3; }
+    .ev-glass { inset: 3px -10px; }
+  }
+  @container ev (max-width: 459px) {
+    .ev-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .ev-row > td.ev-c-sig { grid-row: 2; grid-column: 1 / -1; }
+    .ev-row > td.ev-c-ref { grid-row: 1; grid-column: 2; }
+  }
+  @media (prefers-reduced-motion: reduce) { .ev-glass, .ev-pop, .ev-chev, .ev-cite, .ev-id { transition: none; } }
+</style>
+{% set ref_looks = {
+  "valid": ("Resolved", "circle-check", "text-emerald-400/75", "text-slate-400"),
+  "invalid": ("Invalid", "alert-circle", "text-rose-300", "text-rose-200/90"),
+  "unresolved": ("Unresolved", "unresolved", "text-slate-500", "text-slate-400"),
 } %}
-<div class="-mx-7 -mb-7 overflow-x-auto border-t border-white/10 sm:-mx-8 sm:-mb-8">
-  <table class="w-full min-w-[40rem] table-fixed text-left text-sm">
-    <colgroup><col class="w-40"><col class="w-24"><col class="w-36"><col class="w-28"><col></colgroup>
-    <thead class="bg-black/20 text-[11px] font-medium text-slate-400">
-      <tr class="border-b border-white/10">
-        <th scope="col" class="py-3 pl-7 pr-3 font-medium sm:pl-8">Evidence</th>
-        <th scope="col" class="px-3 py-2.5 font-medium">Signal</th>
-        <th scope="col" class="px-3 py-2.5 font-medium">Services</th>
-        <th scope="col" class="px-3 py-2.5 font-medium">Reference</th>
-        <th scope="col" class="py-3 pl-3 pr-7 font-medium sm:pr-8">Cited as</th>
-      </tr>
-    </thead>
-    <tbody class="divide-y divide-white/[0.06]">
-      {% for e in content.evidence_register %}
-      {% set label, cls, glyph = ref_styles[e.reference_status] %}
-      <tr class="align-top transition-colors duration-150 hover:bg-white/[0.03]">
-        <td class="py-3.5 pl-7 pr-3 font-mono text-[11px] text-slate-200 sm:pl-8" title="{{ e.evidence_id }}"><span class="block truncate">{{ e.evidence_id.split("/")[-1] }}</span><span class="block truncate text-slate-600">{{ (e.snapshot_id or "")[:14] }}</span></td>
-        <td class="px-3 py-3">{{ signal_badge(e.signal_type) }}</td>
-        <td class="px-3 py-3 text-xs text-slate-400">{{ e.services | join(", ") or "—" }}</td>
-        <td class="px-3 py-3 text-xs font-medium {{ cls }}"><span class="inline-flex items-center gap-1">{{ icon(glyph, "h-3.5 w-3.5") }}{{ label }}</span></td>
-        <td class="py-3.5 pl-3 pr-7 text-xs text-slate-400 sm:pr-8">
-          <div class="flex flex-wrap gap-x-3 gap-y-1">
-          {% for a in e.assessments %}<span>{{ a.claim_type | replace("_", " ") }} · <span class="{{ 'text-rose-300' if a.relation == 'contradicts' else 'text-slate-300' }}">{{ a.relation | replace("_", " ") }}</span>/{{ a.support_status }}</span>{% endfor %}
-          </div>
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+{% macro services_cell(svcs) %}
+{%- if not svcs -%}<span class="text-slate-600" aria-label="No service">—</span>
+{%- else -%}
+<span class="flex min-w-0 items-center gap-1.5"><span class="truncate font-inter text-[13px] text-slate-300" title="{{ svcs | join(', ') }}">{{ svcs[0] }}</span>{% if svcs | length > 1 %}<span class="shrink-0 rounded-[5px] px-1.5 py-0.5 font-mono text-[10.5px] tabular-nums text-slate-400 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]" title="{{ svcs[1:] | join(', ') }}">+{{ svcs | length - 1 }}<span class="sr-only">: {{ svcs[1:] | join(", ") }}</span></span>{% endif %}</span>
+{%- endif -%}
+{% endmacro %}
+<div class="ev-wrap">
+<table class="ev-table" data-ev-table>
+  <colgroup><col class="w-[7.75rem]"><col class="w-[6.25rem]"><col class="w-[8.75rem]"><col><col class="w-[6.5rem]"></colgroup>
+  <thead>
+    <tr><th scope="col">Evidence</th><th scope="col">Signal</th><th scope="col">Services</th><th scope="col">Cited by</th><th scope="col">Reference</th></tr>
+  </thead>
+  {% for run in runs.ids %}
+  {% set rows = reg | selectattr("snapshot_id", "equalto", run) | list %}
+  {% set gi = loop.index %}
+  <tbody class="ev-group" data-ev-group>
+    <tr class="ev-run-head">
+      <th scope="rowgroup" colspan="5">
+        <button type="button" class="ev-run-btn group/run" aria-expanded="true" data-ev-toggle>
+          <svg class="ev-chev h-3.5 w-3.5 shrink-0 text-slate-500 transition-colors group-hover/run:text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          <span class="font-inter text-[13px] font-medium text-slate-300 transition-colors group-hover/run:text-white">Run</span>
+          <span class="rounded-md bg-black/30 px-1.5 py-1 font-mono text-[11px] leading-none text-slate-400 shadow-[inset_0_0_0_1px_rgb(255_255_255/0.07)]" title="{{ run or 'No run recorded' }}">{{ (run or "unknown")[:14] }}</span>
+          <span class="font-inter text-xs tabular-nums text-slate-500">{{ rows | length }} {{ "reference" if rows | length == 1 else "references" }}</span>
+          <span class="ev-run-rule" aria-hidden="true"></span>
+        </button>
+      </th>
+    </tr>
+    {% for e in rows %}
+    {% set label, glyph, glyph_cls, text_cls = ref_looks[e.reference_status] %}
+    {% set ri = gi ~ "-" ~ loop.index %}
+    <tr class="ev-row" data-ev-row data-reference="{{ e.reference_status }}">
+      <td>
+        <span class="ev-glass" aria-hidden="true"></span>{% if not loop.first %}<span class="ev-rule" aria-hidden="true"></span>{% endif %}
+        <span class="ev-id" title="{{ e.evidence_id }}"><span class="truncate">{{ e.evidence_id.split("/")[-1] }}</span></span>
+      </td>
+      <td class="ev-c-sig">{{ signal_badge(e.signal_type) }}{% if e.services %}<span class="ev-svc-inline">{{ services_cell(e.services) }}</span>{% endif %}</td>
+      <td class="ev-c-svc">{{ services_cell(e.services) }}</td>
+      <td class="ev-c-cite">
+        <div class="ev-cites flex flex-wrap items-center gap-1.5">
+        {% for kind in ["root_cause_candidate", "finding", "recommendation"] %}
+          {% set items = e.assessments | selectattr("claim_type", "equalto", kind) | list %}
+          {% if items %}{{ cite_group(kind, items, lk.d, "ev-pop-" ~ ri ~ "-" ~ loop.index) }}{% endif %}
+        {% endfor %}
+        {% if not e.assessments %}<span class="font-inter text-[13px] text-slate-500">Not cited</span>{% endif %}
+        </div>
+      </td>
+      <td class="ev-c-ref">
+        <span class="inline-flex items-center gap-1.5 font-inter text-[13px] {{ text_cls }}">
+          {% if glyph == "unresolved" %}<svg class="h-3.5 w-3.5 shrink-0 {{ glyph_cls }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-dasharray="3 3" aria-hidden="true"><circle cx="12" cy="12" r="9"/></svg>{% else %}<span class="{{ glyph_cls }}">{{ icon(glyph, "h-3.5 w-3.5", "1.75") }}</span>{% endif %}{{ label }}
+        </span>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  {% endfor %}
+</table>
 </div>
+{% if not reg %}<p class="recess rounded-lg px-4 py-3 text-sm text-slate-400">No evidence was cited in this report.</p>{% endif %}
+<script>
+  (() => {
+    const table = document.querySelector("[data-ev-table]");
+    if (!table) return;
+    /* Fold a run group away; the header keeps its count. */
+    table.querySelectorAll("[data-ev-toggle]").forEach((btn) => btn.addEventListener("click", () => {
+      const group = btn.closest("[data-ev-group]");
+      const open = group.toggleAttribute("data-collapsed") === false;
+      btn.setAttribute("aria-expanded", String(open));
+    }));
+    /* Open each citation card over its own chip, kept inside the column. */
+    const place = (chip) => {
+      const cell = chip.closest(".ev-cites"), pop = chip.querySelector(".ev-pop");
+      if (!cell || !pop) return;
+      pop.style.setProperty("--pop-x", Math.max(0, Math.min(chip.offsetLeft, cell.clientWidth - pop.offsetWidth)) + "px");
+    };
+    table.querySelectorAll(".ev-cite").forEach((chip) => {
+      chip.addEventListener("pointerenter", () => place(chip));
+      chip.addEventListener("focus", () => place(chip));
+    });
+    /* Pointer light on the hover glass: eased with GSAP when present, set directly otherwise. */
+    const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+    const fine = matchMedia("(hover: hover) and (pointer: fine)");
+    table.querySelectorAll("[data-ev-row]").forEach((row) => {
+      const glass = row.querySelector(".ev-glass");
+      const at = { x: 0, y: 0 };
+      const paint = () => { glass.style.setProperty("--mx", at.x + "px"); glass.style.setProperty("--my", at.y + "px"); };
+      let to = null;
+      row.addEventListener("pointerenter", (e) => {
+        const b = glass.getBoundingClientRect();
+        at.x = e.clientX - b.left; at.y = e.clientY - b.top; paint();
+        if (to) { to.x(at.x, at.x); to.y(at.y, at.y); }
+      });
+      row.addEventListener("pointermove", (e) => {
+        if (!fine.matches) return;
+        const b = glass.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+        if (window.gsap && motion.matches) {
+          to = to || { x: gsap.quickTo(at, "x", { duration: 0.45, ease: "power3.out", onUpdate: paint }),
+                       y: gsap.quickTo(at, "y", { duration: 0.45, ease: "power3.out", onUpdate: paint }) };
+          to.x(x); to.y(y);
+        } else { at.x = x; at.y = y; paint(); }
+      });
+    });
+  })();
+</script>
 {% endcall %}

@@ -39,7 +39,7 @@ services:
       ORDERS_DB_PASSWORD: ${ORDERS_DB_PASSWORD:-local-orders-only}
       INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:-local-inventory-only}
       PAYMENTS_DB_PASSWORD: ${PAYMENTS_DB_PASSWORD:-local-payments-only}
-    ports: ["127.0.0.1:${POSTGRES_PORT:-5432}:5432"]
+    ports: ["127.0.0.1:${POSTGRES_PORT:-5433}:5432"]
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/01-init-db.sh:ro

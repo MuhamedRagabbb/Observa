@@ -34,12 +34,35 @@ F4 proposes actions; it does not change the checkout application. F6's **Request
 
 The root [compose.yaml](compose.yaml) starts the complete demo. The Compose files inside components are for running those components separately; you do not need them for the full demo.
 
+## Repository layout
+
+The repository is a monorepo: runnable applications in `apps/`, the pipeline's agent services in `services/`, and shared Python libraries in `libs/`. The root `compose.yaml` includes the component Compose files and wires them into one stack.
+
+```text
+apps/
+  dummy-app/          Storefront, checkout services, traffic generator, fault injector and operator page
+  review-service/     Review UI and API: F7 report pages, F6 human review, sign-in, demo reset
+services/
+  f1-alerts/          F1 alert detection and incident grouping
+  f2-investigation/   F2 logs, metrics and traces agents, and the reviewer-requested follow-up worker
+  f3-correlation/     F3 cross-signal correlation (its runs/ folder holds every incident's F2/F3/F4 files)
+  f4-recommendations/ F4 evidence-backed recommendations
+  f5-memory/          F5 incident knowledge memory
+libs/
+  f6-hitl/            F6 review gate: reviewers, decisions, feedback cycles
+  f7-reports/         F7 report assembly and versioned report storage
+  testkit/            Shared test helpers
+docs/                 Feature guides (feature-1.md … feature-7.md) and architecture decisions (adr/)
+fixtures/             Sample incident and evidence data for tests
+scripts/              Reviewer-token and development-install helpers
+```
+
 ## Before you start
 
 - Install and start Docker Desktop with Docker Compose v2.
 - Have a Groq API key for the LLM-backed F2 and F3 steps. You can use different keys for different services.
 - Open PowerShell in the repository root (the folder containing this README and `compose.yaml`).
-- Make sure ports `8000`, `8090`, and `8095` are available.
+- Make sure ports `8000`, `8090`, `8095` and `5433` are available. Compose publishes the checkout database on `5433` by default so it does not clash with a local PostgreSQL on `5432`.
 
 Keep all tokens and API keys on your own machine. The `.env` files and `reviewers.json` are ignored by Git. Do not paste secrets into an issue, commit, or chat.
 
@@ -76,10 +99,10 @@ The review service starts with `INTERPRETER=fake`, a predictable keyword parser.
 
 ## 4. Start the complete project
 
-After configuring the keys and review access, start Docker Desktop and run this command from the repository root:
+After configuring the keys and review access, start Docker Desktop and run this command in PowerShell from the repository root:
 
 ```powershell
-docker compose up --build -d
+docker compose up -d --build
 ```
 
 This command checks the Compose configuration, builds the images, and starts the stack in the background. To see service status afterward, run `docker compose ps` if needed. Wait for the checkout services and `review` to become healthy. `db-migrate` and `memory-init` are one-time jobs, so `Exited (0)` is expected for them. If a service exits with an error, read its logs:
@@ -92,12 +115,22 @@ Replace `SERVICE_NAME` with the name shown by `docker compose ps`, for example `
 
 | Page | Address | What you see |
 | --- | --- | --- |
-| Storefront | http://127.0.0.1:8000/ | The checkout application |
+| Dummy app (storefront) | http://127.0.0.1:8000/ | The checkout application |
 | Operator | http://127.0.0.1:8090/ | Service health and fault injection |
 | Review UI | http://127.0.0.1:8095/ui | Incident reports and review decisions |
 | Review API docs | http://127.0.0.1:8095/docs | API endpoints |
 | Grafana | http://127.0.0.1:3000/ | Metrics and dashboards |
 | Jaeger | http://127.0.0.1:16686/ | Traces |
+
+### Sign in to the Review UI
+
+1. Open http://127.0.0.1:8095/ui. Without a session you are sent to the sign-in page.
+2. Enter your reviewer token, `<your-reviewer-token>`: the value `create-reviewer-token.ps1` printed in step 2 (on a fresh clone it is also saved in `apps/review-service/.env.local-reviewer`).
+3. Click **Sign in**. A reviewer can approve reports, request changes and use **Reset**; a viewer-only token can read but not decide.
+
+The token is checked against the SHA-256 hashes in `apps/review-service/reviewers.json`; the plain token is never stored there. Never commit a real token, and run the script again on each machine rather than sharing one.
+
+On a narrow screen the navigation (Reports, API, Reset, Sign out) is behind the menu button at the top right.
 
 The root stack starts a traffic generator automatically. Some reports might already be present from previous runs; find your new report by its incident ID and creation time. If you previously started the dummy app or F1/F2 in separate Compose projects, stop those projects first to avoid port conflicts or duplicate processing.
 
@@ -131,6 +164,20 @@ The cards on the review page are generated from the review database using the te
 - A live **Request changes** follow-up reached the real investigation pipeline but Groq returned HTTP 413 (request too large), so it did not publish a new report version. The LLM input needs a size limit and a regression test.
 - A separate live F3 run received Groq HTTP 400 for an invalid tool call. The F3 decision path needs more robust validation or recovery.
 - `INTERPRETER=fake` matches explicit targets and keywords; it cannot understand arbitrary natural-language feedback. `INTERPRETER=groq` is optional and needs its own key.
+
+## Run the tests
+
+Install every package into one virtual environment, then run the suites from the **repository root**:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+powershell -ep Bypass -File .\scripts\dev-install.ps1 -Python .\.venv\Scripts\python.exe
+.\.venv\Scripts\python.exe -m pytest apps/review-service/tests -q
+.\.venv\Scripts\python.exe -m pytest libs/f7-reports/tests -q
+```
+
+Run the review-service tests from the root, not from `apps/review-service/`: there, a local `reviewers.json` turns sign-in on and UI tests fail for the wrong reason.
 
 ## Stop without deleting your data
 

@@ -173,20 +173,26 @@ def reset_status(request: Request, viewer=Depends(session.ui_viewer)):
         raise
 
 
+def _not_found(request: Request, viewer, message: str):
+    """The styled "Not available" page (as for an unknown report), with a 404 status."""
+    return templates.TemplateResponse(request, "error.html.j2", {
+        "envelope": {"code": "NOT_FOUND", "message": message}, **_page_context(request, viewer)}, status_code=404)
+
+
 @router.get("/ui/incidents/{incident_id}/initial", response_class=HTMLResponse)
 def initial_report(incident_id: str, request: Request, conn: Connection = Depends(connection),
                    viewer=Depends(session.ui_viewer)):
     settings = request.app.state.settings
     doc = incident_doc(Path(settings.F1_REPORTS_DIR), incident_id)
     if doc is None:
-        raise HTTPException(404, "Incident not found")
+        return _not_found(request, viewer, "Incident not found")
     content = initial_content(Path(settings.F1_REPORTS_DIR), Path(settings.F3_RUNS_DIR), incident_id)
     if content is None:
-        raise HTTPException(404, "Initial report is still being prepared")
+        return _not_found(request, viewer, "Initial report is still being prepared")
     final_id = next((record.report_id for record in reports.catalog(conn)
                      if reports.get(conn, record.report_id, record.version).content.overview.incident_id == incident_id), None)
     return templates.TemplateResponse(request, "initial_report.html.j2", {
-        "incident": doc, "content": content, "final_id": final_id,
+        "incident": doc, "content": content, "final_id": final_id, "highlights": report_highlights(content),
         "initial_progress": initial_progress_for(doc, Path(settings.F3_RUNS_DIR)),
         "progress": progress_for(doc, Path(settings.F3_RUNS_DIR), published=final_id is not None),
         "activity": activity_for(doc, Path(settings.F3_RUNS_DIR), published=final_id is not None),
@@ -199,7 +205,7 @@ def incident_progress(incident_id: str, request: Request, conn: Connection = Dep
     settings = request.app.state.settings
     doc = incident_doc(Path(settings.F1_REPORTS_DIR), incident_id)
     if doc is None:
-        raise HTTPException(404, "Incident not found")
+        return _not_found(request, viewer, "Incident not found")
     for record in reports.catalog(conn):
         if reports.get(conn, record.report_id, record.version).content.overview.incident_id == incident_id:
             return RedirectResponse(f"/ui/reports/{record.report_id}", status_code=303)

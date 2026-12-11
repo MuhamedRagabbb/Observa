@@ -1,62 +1,233 @@
 {% extends "base.html.j2" %}
+{% from "_macros.html.j2" import icon, panel_head, evidence_chip, copy_value, severity_p %}
 {% block title %}{{ incident.id }} · Initial report · OBSERVA{% endblock %}
 {% block content %}
-<div class="mx-auto max-w-6xl lg:mt-[12vh]">
-  <a href="{{ '/ui/reports/' ~ final_id if final_id else '/ui/incidents/' ~ incident.id }}" class="text-sm text-sky-200 hover:text-white">← {{ 'Final report' if final_id else 'Incident progress' }}</a>
-  <header class="mb-6 mt-5 rounded-2xl border border-sky-300/20 bg-slate-950/70 p-6 backdrop-blur-xl sm:p-8">
-    <div class="flex flex-wrap items-center justify-between gap-3"><span class="font-mono text-xs text-slate-400">{{ incident.id }}</span><span class="rounded-full border border-amber-300/30 bg-amber-300/10 px-3 py-1 text-xs font-medium text-amber-100">Initial report · preliminary</span></div>
-    <h1 class="mt-4 font-serif text-4xl font-semibold text-slate-50">{{ content.overview.title }}</h1>
-    <p class="mt-4 text-sm leading-6 text-slate-300">This report reflects the first incident snapshot. The incident may still be active. Findings can change in the final report after recovery.</p>
-    <p class="mt-2 text-sm text-amber-100">Read-only preview · no approval, review decision, or incident memory sync.</p>
-    {% if final_id %}<a href="/ui/reports/{{ final_id }}" class="mt-5 inline-block rounded-lg border border-sky-300/40 bg-sky-300/10 px-4 py-2 text-sm font-semibold text-sky-100">Open final report →</a>{% else %}<p class="mt-4 text-sm text-sky-200">Final report is being prepared.</p>{% endif %}
-  </header>
+{% set o = content.overview %}
+{% set rc = content.root_cause %}
+{#- The initial report: a live snapshot, not a second copy of the final report. It is what the agents could say
+    from F1's first incident snapshot, while the incident may still be active. One framed masthead (a slow light runs
+    round its edge: this view is preliminary and will be replaced), a status strip in the shape of a situation report
+    (what it was at capture, what F1 says now), then two halves: what we know (the probable cause and the summary)
+    and what we found so far (one cited observation per signal, then Live activity). Ranked actions, the evidence
+    register and limitations belong to the final report, so this page only says where they are.
+    The executive summary is kept word for word but cut before its recommendations sentence: F7 writes
+    "<title>. <state>. <cause sentence> <recommendations>", and actions are not offered before recovery. -#}
+{% set summary_text = content.executive_summary | trim %}
+{% set title_echo = o.title ~ "." %}
+{% if summary_text.startswith(title_echo) %}{% set summary_text = summary_text[title_echo | length:] | trim %}{% endif %}
+{% if rc.status == "leading" and rc.leading %}{% set cause_sentence = "Probable cause (not verified by a human): " ~ rc.leading.description %}
+{% elif rc.status == "inconclusive" %}{% set cause_sentence = "Correlation found no leading cause; the evidence is inconclusive." %}
+{% else %}{% set cause_sentence = "No root-cause assessment is available." %}{% endif %}
+{% if cause_sentence in summary_text %}{% set state_sentence = summary_text.split(cause_sentence, 1)[0] | trim %}
+{% else %}{% set state_sentence = summary_text.split(". ", 1)[0] ~ ("." if ". " in summary_text else "") %}{% endif %}
+{% set now_open = incident.status == "open" %}
+{% set resolved_at = (incident.resolved_at or "")[11:19] %}
+{% set last_seen = (incident.last_observed_at or "")[11:19] %}
+{% set gap_count = content.missing_evidence | map(attribute="required") | unique | list | length %}
+<style>
+  /* The live frame: a slow ice-blue light runs round the masthead's edge. The section is the rim: 1.5px of conic
+     gradient (a faint hairline all round, one bright arc turned by --angle) around a dark body (.snap-body), the
+     snapshot cards' rim recipe (.glass-rim). A blurred copy of the rim sits behind (.snap-glow), so the arc glows as
+     it travels, over a faint ice-blue light above and a slate shadow below: live, and preliminary. GSAP turns
+     the arc; without GSAP, or under reduced motion, it rests on the top edge. */
+  .snap-frame { position: relative; isolation: isolate; --angle: 20deg; padding: 1.5px;
+    --rim: conic-gradient(from var(--angle), rgb(255 255 255 / 0.10) 0deg 200deg, rgb(56 189 248 / 0.22) 262deg,
+           rgb(125 211 252 / 0.9) 330deg, rgb(240 249 255) 350deg, rgb(255 255 255 / 0.10) 360deg);
+    background: var(--rim);
+    box-shadow: 0 -24px 70px -34px rgb(56 189 248 / 0.4), 0 40px 80px -48px rgb(56 189 248 / 0.16), 0 30px 60px -20px rgb(0 0 0 / 0.7); }
+  .snap-glow { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--rim); filter: blur(14px); opacity: 0.55; pointer-events: none; }
+  .snap-body { position: relative; border-radius: 14.5px; background-color: #15161B;
+    background-image: radial-gradient(#ffffff07 1px, transparent 1px); background-size: 16px 16px;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05); }
+  /* The page's primary action, the final report: the decision dock's Approve recipe on a link, in ice blue. */
+  a.cta-final { color: #F0F9FF; background-color: rgb(14 165 233 / 0.14);
+    background-image: linear-gradient(180deg, rgb(125 211 252 / 0.2), rgb(56 189 248 / 0.04) 55%, rgb(56 189 248 / 0) 100%);
+    border: 1px solid rgb(56 189 248 / 0.45);
+    box-shadow: inset 0 1px 0 rgb(224 242 254 / 0.32), 0 0 16px -2px rgb(14 165 233 / 0.22), 0 10px 22px -14px rgb(0 0 0 / 0.95);
+    transition: background-color 220ms var(--ease-out), border-color 220ms var(--ease-out), box-shadow 260ms var(--ease-out), transform 160ms var(--ease-out); }
+  a.cta-final svg { color: #BAE6FD; filter: drop-shadow(0 0 4px rgb(56 189 248 / 0.55)); }
+  a.cta-final:hover { background-color: rgb(14 165 233 / 0.22); border-color: rgb(125 211 252 / 0.65);
+    box-shadow: inset 0 1px 0 rgb(224 242 254 / 0.42), 0 0 26px -2px rgb(14 165 233 / 0.4), 0 14px 26px -14px rgb(0 0 0 / 0.95); }
+  a.cta-final:active { background-color: rgb(14 165 233 / 0.3); transform: scale(0.97); }
+  a.cta-final:focus-visible { outline: 2px solid rgb(226 232 240 / 0.75); outline-offset: 3px; }
+  .prep-ring { animation: prep-ring 2.4s cubic-bezier(0, 0, 0.2, 1) infinite; }
+  @keyframes prep-ring { 0% { transform: scale(1); opacity: 0.7; } 80%, 100% { transform: scale(2.6); opacity: 0; } }
+  .sig-row { transition: background-color 180ms var(--ease-out); }
+  .sig-row:hover { background-color: rgb(255 255 255 / 0.02); }
+  @media (prefers-reduced-motion: reduce) { a.cta-final { transition-duration: 1ms; } .prep-ring { animation: none; opacity: 0; } }
+</style>
 
-  <div class="grid gap-7 lg:grid-cols-[minmax(0,1fr)_20rem]">
-  <div class="min-w-0">
-  <section class="mb-6 rounded-2xl border border-white/10 bg-slate-950/70 p-6 sm:p-8">
-    <h2 class="font-serif text-2xl font-semibold text-white">Executive summary</h2>
-    <div class="prose prose-invert mt-4 max-w-none text-slate-200">{{ content.executive_summary | md }}</div>
-  </section>
+{# ---- Masthead: the live frame. The way back and the preliminary badge, the title, where it came from, the status
+   strip, then the read-only note and the one primary action. ---- #}
+<section data-testid="initial-masthead" data-snap-frame class="snap-frame mb-6 rounded-2xl lg:mt-[10vh]">
+  <span aria-hidden="true" class="snap-glow"></span>
+  <div class="snap-body px-5 pb-6 pt-5 sm:px-9 sm:pb-8 sm:pt-7">
+  <div class="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-3">
+    <nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-2 text-[13px]">
+      <a href="{{ '/ui/reports/' ~ final_id if final_id else '/ui/incidents/' ~ incident.id }}" class="press -ml-1 inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-md px-1 font-medium text-slate-400 transition-colors duration-150 hover:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40">{{ icon("arrow-left", "h-3.5 w-3.5") }}{{ "Final report" if final_id else "Incident progress" }}</a>
+    </nav>
+    <span data-testid="preliminary-badge" class="inline-flex h-9 shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg border border-white/[0.12] bg-white/[0.06] px-3.5 font-mono text-[11.5px] font-medium uppercase leading-none tracking-[0.16em] text-slate-100 shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_10px_22px_-14px_rgb(0_0_0/0.95)] backdrop-blur-sm">
+      <span aria-hidden="true" class="relative flex h-2 w-2 shrink-0"><span data-pre-halo class="absolute -inset-[3px] rounded-full bg-sky-300/30"></span><span class="relative h-2 w-2 rounded-full bg-sky-400"></span></span>Initial report · preliminary</span>
+  </div>
 
-  <section class="mb-6 rounded-2xl border border-white/10 bg-slate-950/70 p-6 sm:p-8">
-    <h2 class="font-serif text-2xl font-semibold text-white">Initial root-cause assessment</h2>
-    {% if content.root_cause.leading %}<div class="prose prose-invert mt-4 max-w-none text-slate-200">{{ content.root_cause.leading.description | md }}</div>
-    <p class="mt-2 text-xs text-slate-400">Probable cause; not yet verified.</p>
-    {% else %}<p class="mt-4 text-sm text-slate-300">{{ 'No leading cause: the initial correlation is inconclusive.' if content.root_cause.status == 'inconclusive' else 'No root-cause assessment is available yet.' }}</p>{% endif %}
-  </section>
+  <h1 class="mt-6 max-w-[40ch] font-inter text-[1.75rem] font-bold leading-[1.15] tracking-[-0.025em] text-white [text-wrap:balance] sm:text-[2.375rem]">{{ o.title }}</h1>
+  <p class="mt-3 max-w-[70ch] font-inter text-[15px] leading-6 text-slate-400 [text-wrap:pretty]">A live snapshot: what the agents could say from F1's first incident snapshot, before recovery was confirmed. The final report replaces it once F1 confirms recovery.</p>
 
-  <section class="mb-6 rounded-2xl border border-white/10 bg-slate-950/70 p-6 sm:p-8">
-    <h2 class="font-serif text-2xl font-semibold text-white">Findings by signal</h2>
-    <div class="mt-5 grid gap-4 md:grid-cols-3">
-      {% for name, signal in [('Logs', content.findings.logs), ('Metrics', content.findings.metrics), ('Traces', content.findings.traces)] %}
-      <div class="rounded-xl border border-white/10 bg-white/[0.025] p-4">
-        <h3 class="font-semibold text-slate-100">{{ name }} <span class="ml-1 text-xs font-normal text-slate-400">{{ signal.status }}</span></h3>
-        {% for finding in signal.findings %}<div class="prose prose-invert mt-3 text-sm text-slate-300">{{ finding.claim | md }}</div>{% else %}<p class="mt-3 text-sm text-slate-400">No findings in the initial snapshot.</p>{% endfor %}
+  {# Situation strip: what the incident was when the snapshot was taken, and what F1 says now. #}
+  <dl class="mt-7 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.06] font-inter lg:grid-cols-5">
+    <div class="bg-[#121317] px-4 py-3.5 sm:px-5">
+      <dt class="text-xs font-medium text-slate-400">At capture</dt>
+      <dd class="mt-1.5 text-[15px] font-semibold leading-6 text-white">{{ "Ongoing" if not o.end_time else "Ended · " ~ highlights.duration }}</dd>
+      <dd class="mt-0.5 font-mono text-[11px] tabular-nums text-slate-500">from {{ o.start_time.strftime("%H:%M:%S") }} UTC</dd>
+    </div>
+    <div class="bg-[#121317] px-4 py-3.5 sm:px-5">
+      <dt class="text-xs font-medium text-slate-400">Incident now</dt>
+      <dd class="mt-1.5 flex items-center gap-2 text-[15px] font-semibold leading-6 text-white">
+        {% if now_open %}<span aria-hidden="true" class="relative flex h-2 w-2 shrink-0"><span class="prep-ring absolute inset-0 rounded-full bg-red-400/80"></span><span class="relative h-2 w-2 rounded-full bg-red-400"></span></span>Open
+        {% else %}<span aria-hidden="true" class="h-2 w-2 shrink-0 rounded-full bg-emerald-400/90"></span>Resolved{% endif %}
+      </dd>
+      <dd class="mt-0.5 font-mono text-[11px] tabular-nums text-slate-500">{% if now_open %}{{ "last signal " ~ last_seen ~ " UTC" if last_seen else "per F1" }}{% else %}{{ "F1 · " ~ resolved_at ~ " UTC" if resolved_at else "per F1" }}{% endif %}</dd>
+    </div>
+    <div class="bg-[#121317] px-4 py-3.5 sm:px-5">
+      <dt class="text-xs font-medium text-slate-400">Severity at capture</dt>
+      <dd class="mt-1.5 flex items-center gap-2 text-[15px] font-semibold leading-6 text-white"><span aria-hidden="true" class="h-2 w-2 shrink-0 rounded-full {{ 'bg-rose-400/90' if o.severity in ('critical', 'high') else 'bg-slate-400' }}"></span>{{ (o.severity | capitalize) if o.severity else "Not set" }}</dd>
+      {% if o.severity %}<dd class="mt-0.5 font-mono text-[11px] text-slate-500">{{ severity_p(o.severity) }}</dd>{% endif %}
+    </div>
+    <div class="bg-[#121317] px-4 py-3.5 sm:px-5">
+      <dt class="text-xs font-medium text-slate-400">Alerts in snapshot</dt>
+      <dd class="mt-1.5 font-mono text-[15px] font-semibold leading-6 tabular-nums text-white">{{ "%02d" | format(highlights.recorded_alerts) }}</dd>
+      <dd class="mt-0.5 font-mono text-[11px] tabular-nums text-slate-500">{{ highlights.grouped_alerts }} grouped by F1</dd>
+    </div>
+    <div class="col-span-2 bg-[#121317] px-4 py-3.5 sm:px-5 lg:col-span-1">
+      <dt class="text-xs font-medium text-slate-400">Affected</dt>
+      <dd class="mt-1.5 flex min-w-0 flex-wrap gap-1.5">{% for svc in o.affected_services %}<code class="max-w-full truncate rounded-md border border-white/[0.07] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[12px] leading-5 text-slate-100">{{ svc }}</code>{% else %}<span class="text-[15px] font-semibold text-white">None recorded</span>{% endfor %}</dd>
+    </div>
+  </dl>
+
+  <div class="mt-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 font-inter text-xs leading-5 text-slate-400">
+      <span class="flex items-center gap-2">{{ icon("info", "h-3.5 w-3.5 shrink-0 text-slate-500") }}Read-only · no review decision or incident memory sync</span>
+      <span class="hidden h-3 w-px bg-white/10 sm:block" aria-hidden="true"></span>
+      {{ copy_value(incident.id, label="incident ID") }}
+    </div>
+    {% if final_id %}
+    <a data-testid="final-report-link" href="/ui/reports/{{ final_id }}" class="cta-final group inline-flex min-h-[44px] w-full shrink-0 items-center justify-center gap-2.5 whitespace-nowrap rounded-lg px-5 py-2.5 font-inter text-sm font-semibold tracking-[-0.01em] focus:outline-none sm:w-auto">
+      {{ icon("file-text", "h-4 w-4 shrink-0", "1.9") }}Open final report{{ icon("arrow-right", "h-4 w-4 shrink-0 transition-transform duration-200 ease-out group-hover:translate-x-1 motion-reduce:transition-none", "1.9") }}
+    </a>
+    {% else %}
+    <p data-testid="final-pending" role="status" class="inline-flex min-h-[44px] shrink-0 items-center gap-2.5 self-start rounded-lg border border-white/10 bg-white/[0.04] px-4 py-2.5 font-inter text-[13px] font-medium text-slate-200 shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] sm:self-auto">
+      <span aria-hidden="true" class="relative flex h-2 w-2"><span class="{{ '' if progress.failed else 'prep-ring' }} absolute inset-0 rounded-full {{ 'bg-rose-400/20' if progress.failed else 'bg-sky-400/80' }}"></span><span class="relative h-2 w-2 rounded-full {{ 'bg-rose-400' if progress.failed else 'bg-sky-400/90' }}"></span></span>
+      {% if progress.failed %}Final analysis failed{% else %}Final report in preparation<span class="font-mono text-[11px] font-normal text-slate-500">{{ 'F7 · Publishing' if progress.active >= 4 else progress.label }}</span>{% endif %}
+    </p>
+    {% endif %}
+  </div>
+  </div>
+</section>
+
+{#- Below lg the two column wrappers dissolve (display: contents) and the four blocks are ordered for reading:
+    what we know, what we found, live activity, what is held for the final report. -#}
+<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+  <div class="min-w-0 max-lg:contents lg:space-y-6">
+  {# ---- What we know: the probable cause as the lead statement, then the summary's state line and the
+     cause's evidence. Inconclusive and missing assessments say so plainly. ---- #}
+  <section id="known" data-testid="summary" aria-labelledby="known-title" class="panel slab ambient relative min-w-0 rounded-xl max-lg:order-1" style="--amb: 56 189 248; --amb-x: 22%; --amb-y: -130px; --amb-w: 700px; --amb-a: 0.2">
+    <span aria-hidden="true" class="ambient-light"><span class="ambient-core"></span></span>
+    {% call panel_head("What we know", "target", id="known-title") %}<span class="hidden font-inter text-xs text-slate-400 sm:inline">Preliminary · not verified by a human</span>{% endcall %}
+    <div class="px-6 pb-7 pt-6 sm:px-8">
+      {% if rc.status == "leading" and rc.leading %}
+      {% set rc_text = rc.leading.description | trim %}
+      {% set rc_head = rc_text.split(":", 1)[0] if ":" in rc_text else "" %}
+      {% set rc_origin = rc_head if rc_head in o.affected_services else "" %}
+      {% if rc_origin %}{% set rc_text = rc_text.split(":", 1)[1] | trim %}{% endif %}
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2 font-inter">
+        <span class="inline-flex items-center gap-1.5 rounded-md border border-sky-300/20 bg-sky-400/[0.08] px-2 py-1 text-xs font-semibold text-sky-100 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]">
+          <svg aria-hidden="true" viewBox="0 0 16 16" class="h-3.5 w-3.5 text-sky-300" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="5.25"/><circle cx="8" cy="8" r="1.6" fill="currentColor" stroke="none"/><path d="M8 0.75v2.5M8 12.75v2.5M0.75 8h2.5M12.75 8h2.5"/></svg>
+          Probable cause
+        </span>
+        <span class="text-xs text-slate-400 sm:hidden">Preliminary · not verified</span>
+        {% if rc_origin %}<span class="flex items-center gap-2 text-xs text-slate-400">Origin<code class="font-mono text-[12px] font-medium text-sky-200">{{ rc_origin }}</code></span>{% endif %}
+        <span class="ml-auto min-w-0 truncate font-mono text-[11px] text-slate-500" title="{{ rc.leading.candidate_id }}">{{ rc.leading.candidate_id }}</span>
       </div>
-      {% endfor %}
+      <div class="prose prose-invert mt-5 max-w-[60ch] font-inter [&>:first-child]:mt-0 [&>:last-child]:mb-0 prose-p:text-[1.1875rem] sm:prose-p:text-[1.3125rem] prose-p:font-semibold prose-p:leading-[1.5] prose-p:tracking-[-0.015em] prose-p:text-white prose-code:text-sky-100 [overflow-wrap:anywhere]">{{ rc_text | md }}</div>
+      {% if rc.leading.uncertainty %}<p class="mt-4 flex max-w-[66ch] items-start gap-2 font-inter text-sm leading-6 text-slate-400">{{ icon("info", "mt-1 h-3.5 w-3.5 shrink-0 text-slate-400") }}<span><span class="text-slate-300">Uncertainty:</span> {{ rc.leading.uncertainty }}</span></p>{% endif %}
+      {% elif rc.status == "inconclusive" %}
+      <div data-testid="inconclusive-banner" class="flex items-start gap-3 font-inter">
+        {{ icon("info", "mt-1 h-4 w-4 shrink-0 text-sky-300", "1.75") }}
+        <div><p class="text-[1.1875rem] font-semibold leading-snug text-white">No leading cause yet</p><p class="mt-1.5 max-w-[60ch] text-sm leading-6 text-slate-400">Correlation did not establish a cause from the first snapshot. Nothing here should be read as a diagnosis.</p></div>
+      </div>
+      {% else %}
+      <p class="flex items-start gap-3 font-inter text-[15px] leading-6 text-slate-300">{{ icon("circle-dashed", "mt-1 h-4 w-4 shrink-0 text-slate-500", "1.6") }}No root-cause assessment is available from the first snapshot.</p>
+      {% endif %}
+
+      <dl class="mt-7 grid gap-x-6 gap-y-4 border-t border-white/[0.07] pt-6 font-inter sm:grid-cols-[8.5rem_minmax(0,1fr)]">
+        <dt class="text-[13px] font-medium text-slate-400">Executive summary</dt>
+        <dd class="max-w-[62ch] text-[15px] leading-6 text-slate-200 [&_code]:font-mono [&_p]:m-0">{{ state_sentence | md }}</dd>
+        {% if rc.status == "leading" and rc.leading and rc.leading.evidence_links %}
+        <dt class="text-[13px] font-medium text-slate-400 sm:pt-1">Evidence</dt>
+        <dd class="flex flex-wrap gap-2">{% for l in rc.leading.evidence_links %}{{ evidence_chip(l) }}{% endfor %}</dd>
+        {% endif %}
+        {% if rc.alternatives %}
+        <dt class="text-[13px] font-medium text-slate-400">Also considered</dt>
+        <dd class="space-y-2">{% for alt in rc.alternatives %}<div class="max-w-[62ch] text-sm leading-6 text-slate-300 [&_p]:m-0" title="{{ alt.candidate_id }}">{{ alt.description | md }}</div>{% endfor %}</dd>
+        {% endif %}
+      </dl>
     </div>
   </section>
 
-  <section class="mb-6 rounded-2xl border border-white/10 bg-slate-950/70 p-6 sm:p-8">
-    <h2 class="font-serif text-2xl font-semibold text-white">Initial recommendations</h2>
-    {% for recommendation in content.recommendations.ranked %}
-    <div class="mt-4 rounded-xl border border-white/10 bg-white/[0.025] p-4"><p class="font-medium text-slate-100">{{ recommendation.action }}</p><p class="mt-2 text-sm text-slate-400">{{ recommendation.rationale }}</p></div>
-    {% else %}<p class="mt-4 text-sm text-slate-400">No validated recommendation is available in the initial snapshot.</p>{% endfor %}
-  </section>
-
-  {% if content.missing_evidence or content.limitations %}
-  <section class="mb-6 rounded-2xl border border-white/10 bg-slate-950/70 p-6 sm:p-8">
-    <h2 class="font-serif text-2xl font-semibold text-white">Missing evidence & limitations</h2>
-    {% for item in content.missing_evidence %}<p class="mt-3 text-sm text-slate-300">{{ item.source }} · {{ item.required }}: {{ item.reason }}</p>{% endfor %}
-    {% for item in content.limitations %}<p class="mt-3 text-sm text-slate-400">{{ item }}</p>{% endfor %}
-  </section>
-  {% endif %}
-  </div>
-  <aside data-testid="progress-sidebar" class="self-start lg:sticky lg:top-28">
-    {% set progress_rail = true %}{% include "_progress.html.j2" %}
+  <div data-testid="progress-sidebar" class="min-w-0 max-lg:order-3 [&>div]:mb-0">
     {% set activity_drawer = true %}{% include "_activity.html.j2" %}
-  </aside>
+  </div>
+  </div>
+
+  {# ---- What we found so far: one cited observation per signal, then what is held for the final report. ---- #}
+  <div class="min-w-0 max-lg:contents lg:sticky lg:top-28 lg:space-y-6">
+    <section id="found" aria-labelledby="found-title" class="panel slab relative min-w-0 rounded-xl max-lg:order-2">
+      {% set cited = highlights.signals | selectattr("finding") | list | length %}
+      {% call panel_head("What we found so far", "eye", id="found-title") %}<span class="hidden font-inter text-xs text-slate-400 sm:inline">{{ cited }} of {{ highlights.signals | length }} signals cited</span>{% endcall %}
+      {% include "_initial_signals.html.j2" %}
+    </section>
+    {# Held for the final report: one note, not empty sections. #}
+    <div class="recess flex min-w-0 flex-col gap-2 rounded-xl px-5 py-4 font-inter max-lg:order-4 sm:px-6">
+      <p class="flex items-start gap-2.5 text-[13px] leading-6 text-slate-400">{{ icon("clock", "mt-1 h-3.5 w-3.5 shrink-0 text-slate-500", "1.6") }}<span>Ranked actions, the evidence register and limitations are written for the final report, after F1 confirms recovery.{% if gap_count %} <span class="text-slate-300">{{ gap_count }} evidence gap{{ "" if gap_count == 1 else "s" }}</span> noted at capture.{% endif %}</span></p>
+      {% if final_id %}<a href="/ui/reports/{{ final_id }}#recommendations" class="ml-6 inline-flex min-h-[44px] items-center gap-1.5 self-start text-[13px] font-medium text-slate-300 transition-colors duration-150 hover:text-white focus-visible:underline">See them in the final report<span aria-hidden="true">→</span></a>{% endif %}
+    </div>
   </div>
 </div>
+
+<script>
+  (() => {
+    /* Copy buttons: copy the full value, show a check for 1.4s, announce it to screen readers. */
+    const live = document.createElement("span");
+    live.className = "sr-only"; live.setAttribute("aria-live", "polite"); document.body.appendChild(live);
+    const write = (text) => navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(text) : new Promise((ok, fail) => {
+      const t = Object.assign(document.createElement("textarea"), { value: text }); t.style.cssText = "position:fixed;opacity:0";
+      document.body.appendChild(t); t.select(); const done = document.execCommand("copy"); t.remove(); done ? ok() : fail();
+    });
+    document.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("button[data-copy]");
+      if (!btn) return;
+      write(btn.dataset.copy).then(() => {
+        btn.querySelector(".copy-idle").classList.add("hidden");
+        btn.querySelector(".copy-done").classList.remove("hidden");
+        live.textContent = "Copied";
+        clearTimeout(btn._t);
+        btn._t = setTimeout(() => { btn.querySelector(".copy-idle").classList.remove("hidden"); btn.querySelector(".copy-done").classList.add("hidden"); live.textContent = ""; }, 1400);
+      }).catch(() => { live.textContent = "Copy failed"; });
+    });
+
+    /* The live frame (GSAP, the page's one copy): the edge light turns once every 9s and the badge's ice-blue halo
+       breathes. Reduced motion: both rest (a still arc on the frame, a still halo on the dot). */
+    const frame = document.querySelector("[data-snap-frame]");
+    const halo = document.querySelector("[data-pre-halo]");
+    const run = () => gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
+      gsap.fromTo(frame, { "--angle": "0deg" }, { "--angle": "360deg", duration: 9, ease: "none", repeat: -1 });
+      gsap.fromTo(halo, { scale: 1, opacity: 0.9 }, { scale: 2.4, opacity: 0, duration: 2.2, ease: "power2.out", repeat: -1, repeatDelay: 0.8 });
+    });
+    if (window.gsap) return run();
+    let tag = document.querySelector('script[src*="gsap@3.13.0"]');
+    if (!tag) { tag = document.createElement("script"); tag.src = "https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"; document.head.append(tag); }
+    tag.addEventListener("load", run, { once: true });
+  })();
+</script>
 {% if not final_id %}<script>setTimeout(() => window.location.reload(), 10000);</script>{% endif %}
 {% endblock %}

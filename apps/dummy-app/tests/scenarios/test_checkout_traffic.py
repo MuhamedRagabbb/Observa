@@ -19,7 +19,7 @@ from services.shared.checkout import TERMINAL_STATES
 from tests.integration.test_live import BASE, JAEGER, LOKI, PROM, eventually
 from tests.scenarios.test_live_scenarios import pytestmark  # noqa: F401  (live + throwaway-only guard)
 
-PORT = int(os.getenv("POSTGRES_PORT", "5432"))
+PORT = int(os.getenv("POSTGRES_PORT", "5433"))
 TRAFFIC = {
     "TRAFFIC_FLOW": "checkout",
     "TRAFFIC_RPS": "20",

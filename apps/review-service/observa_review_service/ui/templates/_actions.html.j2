@@ -3,9 +3,12 @@
 {% set n = this.version %}
 {% set enabled = actions_available and viewer_can_review %}
 {% set can_change = can_request_changes %}
-{# The decision pills sit at the bottom right of the content column; the feedback form opens as a glass panel above
-   them. While the page scrolls, a fade from the page's ink colour sits behind them (pointer-events pass through
-   the transparent top), so the pills never float bare over a line of text. #}
+{% set start_open = can_change and feedback_value is not none %}
+{# The decision dock sits at the bottom right of the content column. It works like the trash bar: one dark bar.
+   "Request changes" shrinks to its icon and a light segment slides out of it with send (check) and cancel (x),
+   while the feedback panel rises above; Approve steps aside until the request is sent or cancelled.
+   While the page scrolls, a fade from the page's ink sits behind the dock (pointer-events pass through the
+   transparent top), so it never floats bare over a line of text. #}
 <div data-testid="action-bar" class="pointer-events-none -mx-4 mt-10 bg-gradient-to-t from-slate-950 from-30% via-slate-950/80 to-transparent px-4 pb-6 pt-14 sm:-mx-6 sm:px-6 [&_form]:pointer-events-auto">
   <form method="post" action="/ui/reports/{{ this.report_id }}/v/{{ n }}/decide" class="flex flex-col items-end gap-3" id="decide-form">
     {% if enabled %}
@@ -13,47 +16,87 @@
     <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
     {% endif %}
     {% if decision_error %}
-    <p data-testid="decision-error" role="alert" class="w-full max-w-2xl rounded-2xl border border-rose-500/40 bg-black/60 px-5 py-3 text-sm text-rose-100 backdrop-blur-xl">{{ decision_error }}</p>
+    <p data-testid="decision-error" role="alert" class="w-full max-w-2xl rounded-xl border border-rose-500/40 bg-black/60 px-5 py-3 text-sm text-rose-100 backdrop-blur-xl">{{ decision_error }}</p>
     {% endif %}
     <div class="flex w-full flex-wrap items-center justify-end gap-3">
-      <p class="mr-auto hidden max-w-md text-[13px] leading-6 text-slate-400 sm:block"><span class="font-semibold text-slate-100">Review v{{ n }}.</span> {% if can_change %}Approve exactly this version, or request changes with written feedback.{% else %}This round is closed for changes: you can approve exactly this version as it stands.{% endif %}</p>
-      <div class="flex w-full items-center justify-end gap-2 sm:w-auto sm:gap-3 sm:shrink-0 [&>button]:flex-1 [&>button]:justify-center sm:[&>button]:flex-none">
+      {# Only the closed round needs a word: without it the missing "Request changes" would look like a bug. #}
+      {% if not can_change %}<p class="mr-auto text-xs text-slate-500">Closed for changes this round</p>{% endif %}
+      {#- The dock: near-black glass, a lit top edge and a deep drop, holding both decisions as one instrument. Colour,
+          rim and glow of the two buttons live in base.html.j2 (button.revise, button.approve); GSAP below adds the
+          spring lift and the press. -#}
+      <div id="decision-dock" data-open="{{ 'true' if start_open else 'false' }}" class="flex max-w-full items-center rounded-xl border border-white/10 bg-[#0A0A0C]/80 p-1.5 shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_24px_48px_-20px_rgb(0_0_0/1),0_0_0_1px_rgb(0_0_0/0.5)] backdrop-blur-xl">
         {% if can_change %}
-        {# Minimal dark glass pill: white text, a faint grey hairline; it lightens on hover. #}
-        <button data-testid="request-changes-button" type="button" id="request-changes-toggle"
-                class="inline-flex min-h-[52px] cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-full border border-white/20 bg-white/5 px-4 py-3 sm:px-7 text-[15px] font-medium text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_8px_24px_-12px_rgb(0_0_0/0.8)] backdrop-blur-xl transition duration-200 ease-out hover:border-white/35 hover:bg-white/10 active:bg-white/[0.14] focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-white/20 disabled:hover:bg-white/5"
+        <button data-testid="request-changes-button" type="button" id="request-changes-toggle" aria-controls="request-changes-panel" aria-expanded="{{ 'true' if start_open else 'false' }}"
+                class="revise press dock-btn inline-flex min-h-[44px] cursor-pointer items-center whitespace-nowrap rounded-lg border border-white/20 bg-white/5 px-3.5 py-2.5 font-inter text-sm font-semibold tracking-[-0.01em] focus:outline-none disabled:cursor-not-allowed disabled:opacity-45 sm:px-6"
                 {% if not enabled %}disabled aria-disabled="true"{% endif %}>
-          {{ icon("undo", "h-4 w-4", "1.75") }}
-          Request changes
+          <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+          <span class="collapse-on-open"><span><span class="block pl-2.5">Request changes</span></span></span>
         </button>
+        <div class="expand" id="change-confirm">
+          <div>
+            {#- Send and cancel are the same glass as the two decisions: send is the emerald glass (dimmed until there
+                is feedback to send), cancel the neutral glass. pl-2 keeps the dock's 8px gap. -#}
+            <div class="flex items-center gap-1.5 pl-1.5 sm:gap-2 sm:pl-2">
+              <button id="send-changes" type="submit" name="decision" value="request_changes" disabled title="Send change request"
+                      class="approve press dock-btn grid h-11 w-11 cursor-pointer place-items-center rounded-lg focus:outline-none disabled:cursor-not-allowed disabled:opacity-40">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span class="sr-only">Send change request</span>
+              </button>
+              <button id="cancel-changes" type="button" title="Cancel"
+                      class="revise press dock-btn grid h-11 w-11 cursor-pointer place-items-center rounded-lg border focus:outline-none">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg><span class="sr-only">Cancel change request</span>
+              </button>
+            </div>
+          </div>
+        </div>
         {% endif %}
-        {# Premium pill: dark glass base lit from inside by a bright emerald glow, a lit emerald rim, white text and a soft drop shadow.
+        {# Approve: emerald glass with light text, the check the "supported" recommendation mark uses.
            formnovalidate: the hidden change-request textarea is `required`, which would otherwise block Approve. #}
+        <span class="{{ 'collapse-on-open' if can_change else '' }}" id="approve-slot"><span class="{{ 'pl-1.5 sm:pl-2' if can_change else '' }}">
         <button data-testid="approve-button" type="submit" name="decision" value="approve" formnovalidate
                 onclick="return confirm('Approve version {{ n }} of this report? This records your decision for exactly this version.')"
-                class="inline-flex min-h-[52px] cursor-pointer items-center gap-2.5 rounded-full border border-emerald-400/60 bg-emerald-600/25 bg-[radial-gradient(120%_140%_at_50%_0%,rgb(52_211_153/0.45),rgb(6_78_59/0.55)_55%,rgb(2_6_23/0.75))] whitespace-nowrap px-4 py-3 sm:px-8 text-[15px] font-semibold tracking-wide text-white [text-shadow:0_1px_8px_rgb(6_78_59/0.9)] shadow-[inset_0_0_20px_rgb(16_185_129/0.55),inset_0_1px_0_rgb(255_255_255/0.28),0_0_28px_-6px_rgb(16_185_129/0.7),0_12px_28px_-10px_rgb(0_0_0/0.85)] backdrop-blur-xl transition duration-300 ease-out hover:-translate-y-0.5 hover:border-emerald-300/80 hover:shadow-[inset_0_0_26px_rgb(52_211_153/0.7),inset_0_1px_0_rgb(255_255_255/0.35),0_0_38px_-4px_rgb(16_185_129/0.85),0_16px_32px_-10px_rgb(0_0_0/0.9)] active:translate-y-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0 disabled:hover:border-emerald-400/60"
+                class="approve press dock-btn bg-emerald-600 inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 whitespace-nowrap rounded-lg px-3.5 py-2.5 font-inter text-sm font-semibold tracking-[-0.01em] focus:outline-none disabled:cursor-not-allowed disabled:opacity-45 sm:px-6"
                 {% if not enabled %}disabled aria-disabled="true"{% endif %}>
-          {{ icon("check", "h-[18px] w-[18px]", "2.25") }}
+          <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
           Approve v{{ n }}
         </button>
+        </span></span>
       </div>
     </div>
     {% if can_change %}
-    <div id="request-changes-panel" class="{{ 'flex' if feedback_value is not none else 'hidden' }} order-first w-full max-w-2xl flex-col gap-3 rounded-2xl border border-white/[0.12] bg-slate-900/60 bg-gradient-to-b from-white/[0.08] to-white/[0.02] p-5 shadow-[inset_0_1px_0_rgb(255_255_255/0.10),0_30px_60px_-30px_rgb(0_0_0/0.9)] backdrop-blur-2xl">
-      <label for="feedback" class="text-xs font-medium text-slate-300">What should change? Your feedback is kept verbatim and is never treated as evidence.</label>
-      <textarea id="feedback" name="feedback" rows="3" required
-                class="w-full rounded-lg border border-slate-700/70 bg-slate-950/70 px-3 py-2.5 text-sm leading-6 text-slate-100 transition duration-150 ease-out placeholder:text-slate-500 hover:border-slate-600 focus:border-white/40 focus:outline-none focus:ring-2 focus:ring-white/15"
-                placeholder="e.g. Check the payment provider before blaming payments-service.">{{ feedback_value or "" }}</textarea>
-      <div class="flex justify-end">
-        <button id="send-changes" type="submit" name="decision" value="request_changes" disabled
-                class="min-h-[44px] cursor-pointer rounded-full bg-white/90 px-5 py-2 text-sm font-semibold text-slate-950 shadow-[0_8px_20px_-10px_rgb(0_0_0/0.8)] transition duration-150 ease-out hover:bg-white active:bg-slate-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white/90">Send change request</button>
+    {#- The feedback card: floating glass above the dock, lit along its top edge in the muted rose of the request.
+        A mono field label on the left and the one rule that matters on the right (kept verbatim, never evidence);
+        an inset glass field that grows with the text and takes a rose rim on focus; a keyboard hint under it.
+        GSAP (below) slides it up on open and down on close. -#}
+    <div id="request-changes-panel" class="{{ 'flex' if feedback_value is not none else 'hidden' }} relative order-first w-full max-w-2xl flex-col rounded-xl border border-white/10 bg-[#17181C]/90 p-6 font-inter backdrop-blur-xl">
+      <style>
+        #request-changes-panel { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 25px 50px -12px rgb(0 0 0 / 0.5), 0 40px 80px -40px rgb(0 0 0 / 0.9); }
+        /* The field grows with the text (field-sizing where supported, rows=4 elsewhere) between 7.5rem and 16rem. */
+        #request-changes-panel .feedback-field { field-sizing: content; min-height: 7.5rem; max-height: 16rem; box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.45);
+          transition: border-color 200ms var(--ease-out), box-shadow 240ms var(--ease-out), background-color 200ms var(--ease-out); }
+        #request-changes-panel .feedback-field:hover { border-color: rgb(255 255 255 / 0.16); }
+        #request-changes-panel .feedback-field:focus { border-color: rgb(253 164 175 / 0.38); background-color: rgb(0 0 0 / 0.42);
+          box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.45), 0 0 0 4px rgb(251 113 133 / 0.05), 0 0 26px -10px rgb(251 113 133 / 0.32); }
+        #request-changes-panel .feedback-field::-webkit-scrollbar { width: 8px; }
+        #request-changes-panel .feedback-field::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.12); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+      </style>
+      <span aria-hidden="true" class="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-rose-300/45 to-transparent"></span>
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+        <label for="feedback" class="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-slate-400">Requested changes</label>
+        <p id="feedback-note" class="inline-flex items-center gap-1.5 text-xs text-slate-500">{{ icon("info", "h-3.5 w-3.5 text-slate-500", "1.6") }}Kept verbatim, never treated as evidence</p>
       </div>
+      <textarea id="feedback" name="feedback" rows="4" required aria-describedby="feedback-note feedback-keys"
+                class="feedback-field mt-3.5 w-full resize-none rounded-lg border border-white/10 bg-black/30 p-4 font-inter text-sm leading-6 text-slate-200 caret-rose-300 selection:bg-rose-400/25 placeholder:text-slate-500 focus:outline-none"
+                placeholder="What should be re-checked, and why? For example: check the payment provider before blaming payments-service.">{{ feedback_value or "" }}</textarea>
+      <p id="feedback-keys" class="mt-3 flex items-center justify-end gap-3 text-[11px] text-slate-500 [@media(pointer:coarse)]:hidden">
+        <span class="inline-flex items-center gap-1.5"><kbd data-mod-key class="rounded border border-white/10 bg-white/[0.04] px-1.5 py-px font-mono text-[10px] text-slate-400">Ctrl</kbd><kbd class="rounded border border-white/10 bg-white/[0.04] px-1.5 py-px font-mono text-[10px] text-slate-400">Enter</kbd>to send</span>
+        <span class="inline-flex items-center gap-1.5"><kbd class="rounded border border-white/10 bg-white/[0.04] px-1.5 py-px font-mono text-[10px] text-slate-400">Esc</kbd>to cancel</span>
+      </p>
     </div>
     {% endif %}
     {% if not actions_available %}
     <p class="text-xs text-slate-400">Review actions are enabled when F6 is installed and reviewers are configured: <code class="font-mono">pip install -e ./apps/review-service[f6]</code> and <code class="font-mono">apps/review-service/reviewers.json</code>.</p>
     {% elif not viewer_can_review %}
-    <p data-testid="sign-in-hint" class="text-xs text-slate-400">{% if viewer %}Signed in as <span class="font-mono">{{ viewer.reviewer_id }}</span> with read-only access.{% else %}<a href="/ui/login?next=/ui/reports/{{ this.report_id }}/v/{{ n }}" class="font-medium text-sky-300 transition-colors duration-150 hover:text-sky-200 hover:underline">Sign in</a> as a reviewer to decide.{% endif %}</p>
+    <p data-testid="sign-in-hint" class="text-xs text-slate-400">{% if viewer %}Signed in as <span class="font-mono">{{ viewer.reviewer_id }}</span> with read-only access.{% else %}<a href="/ui/login?next=/ui/reports/{{ this.report_id }}/v/{{ n }}" class="font-medium text-indigo-200 transition-colors duration-150 hover:text-white hover:underline">Sign in</a> as a reviewer to decide.{% endif %}</p>
     {% endif %}
   </form>
 </div>
@@ -65,15 +108,67 @@
     // Disable the buttons once the form is on its way (the idempotency key covers a real double submit),
     // and re-enable them if the browser restores this page from its back/forward cache.
     form.addEventListener("submit", () => { setTimeout(() => buttons().forEach((b) => { b.disabled = true; }), 0); });
-    window.addEventListener("pageshow", (e) => { if (e.persisted) buttons().forEach((b) => { b.disabled = b.hasAttribute("aria-disabled"); }); });
     const toggle = document.getElementById("request-changes-toggle");
     const panel = document.getElementById("request-changes-panel");
     const feedback = document.getElementById("feedback");
     const send = document.getElementById("send-changes");
+    const cancel = document.getElementById("cancel-changes");
+    const dock = document.getElementById("decision-dock");
+    const approveSlot = document.getElementById("approve-slot");
+    const sync = () => { if (send) send.disabled = feedback.value.trim().length === 0; };
+    window.addEventListener("pageshow", (e) => { if (e.persisted) { buttons().forEach((b) => { b.disabled = b.hasAttribute("aria-disabled"); }); sync(); } });
     if (!toggle || !panel) return;
-    const sync = () => { send.disabled = feedback.value.trim().length === 0; };
+    const confirmBox = document.getElementById("change-confirm");
+    // The card slides up 14px out of a soft blur on open and drops 8px as it fades on close (GSAP, no-preference
+    // only); without GSAP or under reduced motion it simply shows and hides.
+    const motion = () => window.gsap && matchMedia("(prefers-reduced-motion: no-preference)").matches;
+    const show = (visible) => { panel.classList.toggle("hidden", !visible); panel.classList.toggle("flex", visible); };
+    const setOpen = (open) => {
+      dock.dataset.open = String(open);
+      toggle.setAttribute("aria-expanded", String(open));
+      confirmBox.inert = !open;
+      approveSlot.inert = open;
+      if (window.gsap) gsap.killTweensOf(panel);
+      if (open) {
+        show(true);
+        if (motion()) gsap.fromTo(panel, { y: 14, opacity: 0, filter: "blur(6px)" }, { y: 0, opacity: 1, filter: "blur(0px)", duration: 0.55, ease: "expo.out", clearProps: "transform,opacity,filter" });
+        feedback.focus({ preventScroll: true });  // the panel is in the pinned dock, already on screen
+      } else {
+        if (motion()) gsap.to(panel, { y: 8, opacity: 0, duration: 0.18, ease: "power2.in", onComplete: () => { show(false); gsap.set(panel, { clearProps: "transform,opacity" }); } });
+        else show(false);
+        toggle.focus({ preventScroll: true });
+      }
+    };
+    // The keyboard hint names the platform's modifier; Ctrl or Cmd + Enter sends once there is text to send.
+    if (/Mac|iPhone|iPad/.test(navigator.platform)) panel.querySelectorAll("[data-mod-key]").forEach((k) => { k.textContent = "⌘"; });
+    feedback.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && send && !send.disabled) { e.preventDefault(); form.requestSubmit(send); }
+    });
+    confirmBox.inert = dock.dataset.open !== "true";
+    approveSlot.inert = dock.dataset.open === "true";
     sync();  // a re-rendered page keeps the reviewer's text, so the send button must reflect it
-    toggle.addEventListener("click", () => { panel.classList.toggle("hidden"); panel.classList.toggle("flex"); feedback.focus(); });
+    toggle.addEventListener("click", () => setOpen(dock.dataset.open !== "true"));
+    cancel.addEventListener("click", () => setOpen(false));
+    panel.addEventListener("keydown", (e) => { if (e.key === "Escape") setOpen(false); });
     feedback.addEventListener("input", sync);
+  })();
+  (function () {
+    // Dock buttons: a 2px spring lift on hover and a press to 97% that springs back on release. Only with GSAP
+    // and without reduced motion; otherwise the CSS .press dip and the colour transitions in base.html.j2 remain.
+    const buttons = document.querySelectorAll("#decision-dock .dock-btn");
+    if (!buttons.length || !matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
+    const start = () => buttons.forEach((b) => {
+      b.style.transitionProperty = "background-color, border-color, box-shadow, color, padding";  // GSAP owns transform
+      const live = () => !b.disabled;
+      let down = false;
+      b.addEventListener("pointerenter", () => { if (live() && !down) gsap.to(b, { y: -2, duration: 0.5, ease: "back.out(3)", overwrite: "auto" }); });
+      b.addEventListener("pointerleave", () => { down = false; gsap.to(b, { y: 0, scale: 1, duration: 0.4, ease: "power3.out", overwrite: "auto" }); });
+      b.addEventListener("pointerdown", () => { if (!live()) return; down = true; gsap.to(b, { scale: 0.97, y: 0, duration: 0.12, ease: "power2.out", overwrite: "auto" }); });
+      const release = () => { if (!down) return; down = false; gsap.to(b, { scale: 1, y: b.matches(":hover") ? -2 : 0, duration: 0.55, ease: "elastic.out(1, 0.55)", overwrite: "auto" }); };
+      b.addEventListener("pointerup", release);
+      b.addEventListener("pointercancel", release);
+    });
+    const wait = (t0) => window.gsap ? start() : (performance.now() - t0 < 1500 ? requestAnimationFrame(() => wait(t0)) : null);
+    wait(performance.now());
   })();
 </script>

@@ -5,10 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>{% block title %}OBSERVA · Incident review{% endblock %}</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23020617'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%2338bdf8' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='2.2' fill='%23fbbf24'/%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23020617'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23a5b4fc' stroke-width='2.5'/%3E%3Ccircle cx='16' cy='16' r='2.2' fill='%2334d399'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  {# Satoshi carries the interface; Inter sets the report title (and is Satoshi's fallback); JetBrains Mono carries
+     every number, ID and timestamp. Geist is loaded only for the sign-in code digits. #}
+  <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
+  <link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="preload" as="image" href="/ui/static/bg.png">
   <script src="https://cdn.tailwindcss.com/3.4.17?plugins=typography"></script>
   <script>
@@ -16,8 +20,9 @@
       darkMode: "class",
       theme: { extend: {
         fontFamily: {
-          sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
-          serif: ["Cormorant Garamond", "Cormorant", "Georgia", "serif"],
+          sans: ["Satoshi", "Inter", "ui-sans-serif", "system-ui", "sans-serif"],
+          display: ["Satoshi", "Inter", "ui-sans-serif", "system-ui", "sans-serif"],
+          inter: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
           mono: ["JetBrains Mono", "ui-monospace", "SFMono-Regular", "monospace"],
         },
         transitionTimingFunction: { out: "cubic-bezier(0.16, 1, 0.3, 1)" },
@@ -25,67 +30,364 @@
     };
   </script>
   <style>
-    /* Browser surfaces themed from the palette: selection, scrollbars, focus, caret, numerals. */
-    :root { color-scheme: dark; }
-    body { font-feature-settings: "cv11", "ss01"; }
-    ::selection { background: rgb(56 189 248 / 0.30); color: #f8fafc; }
+    /* ---- Palette ------------------------------------------------------------------------------------
+       Ink: near-black blue. Signal colours: indigo (AI at work), emerald (done / approved), violet (changes),
+       rose (failure, destructive). Glass panels are dark and lit by a hairline, not by a wide halo. */
+    :root {
+      color-scheme: dark;
+      --ink: 4 6 14;
+      --indigo: 165 180 252;
+      --emerald: 52 211 153;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    body { font-feature-settings: "ss01", "cv11"; }
+    ::selection { background: rgb(var(--indigo) / 0.32); color: #f8fafc; }
     * { scrollbar-width: thin; scrollbar-color: #334155 transparent; }
     ::-webkit-scrollbar { width: 10px; height: 10px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: #1e293b; border: 2px solid #020617; border-radius: 999px; }
     ::-webkit-scrollbar-thumb:hover { background: #334155; }
-    :focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+    :focus-visible { outline: 2px solid rgb(var(--indigo)); outline-offset: 2px; }
     .font-mono, time, td { font-variant-numeric: tabular-nums; }
     a { text-underline-offset: 3px; }
-    textarea, input { caret-color: #38bdf8; }
-    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
+    textarea, input { caret-color: rgb(var(--indigo)); }
+
+    /* ---- Metric numbers ------------------------------------------------------------------------------ */
+    .metric-num {
+      font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 500;
+      font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1; color: #f8fafc;
+    }
+
+    /* ---- Cards: slab, recess, lift ---------------------------------------------------------------------
+       Slab: near-black slate glass catching light from above (a 5% white gradient over the top), a crisp 10%
+       hairline and a deep, soft drop shadow. Recess: an inner panel pressed into the slab. Lift: hover and press
+       feedback, only on cards that are links. Tinted panels keep their own colours, because Tailwind's utilities
+       load after this sheet. */
+    .slab {
+      background: linear-gradient(180deg, rgb(255 255 255 / 0.05), transparent 45%), rgb(23 24 28 / 0.88);
+      border: 1px solid rgb(255 255 255 / 0.10);
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 25px 50px -12px rgb(0 0 0 / 0.5);
+      -webkit-backdrop-filter: blur(24px) saturate(1.2); backdrop-filter: blur(24px) saturate(1.2);
+    }
+    .recess {
+      background-color: rgb(0 0 0 / 0.40); border: 1px solid rgb(255 255 255 / 0.05);
+      box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.5), 0 1px 0 rgb(255 255 255 / 0.03);
+    }
+    .lift { transition: transform 200ms var(--ease-out), border-color 200ms var(--ease-out), background-color 200ms var(--ease-out); }
+    .lift:focus-visible { outline: 2px solid rgb(255 255 255 / 0.55); outline-offset: 3px; }
+    @media (hover: hover) and (pointer: fine) {
+      .lift:hover { transform: translateY(-4px); border-color: rgb(255 255 255 / 0.20); background-color: rgb(31 32 38 / 0.92); }
+    }
+    .lift:active { transform: translateY(-2px) scale(0.99); transition-duration: 120ms; }
+
+    /* ---- Ambient light: the LOGS card's top wash, moved behind a whole panel ----------------------------------
+       A panel marked .ambient gets one blurred light source in its own colour (--amb, an RGB triple), sitting
+       behind the content and clipped to the panel's corners, plus a coloured hairline on the top edge. Place the
+       source with --amb-x / --amb-y and size it with --amb-w; --amb-a sets its strength. The light never sits
+       directly under body text at more than ~25% alpha, so slate-400 text keeps at least 4.5:1.
+       .ambient-light (the clip box) answers hover; .ambient-core (the light) breathes slowly under GSAP. */
+    .ambient { position: relative; isolation: isolate; }
+    .ambient-light { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none;
+      opacity: 0.85; transition: opacity 400ms var(--ease-out); }
+    .ambient-core { position: absolute; left: var(--amb-x, 50%); top: var(--amb-y, -35%); width: var(--amb-w, 90%); aspect-ratio: 2 / 1;
+      translate: -50% 0; border-radius: 9999px; filter: blur(48px); will-change: transform, opacity;
+      background: radial-gradient(closest-side, rgb(var(--amb) / var(--amb-a, 0.30)), rgb(var(--amb) / calc(var(--amb-a, 0.30) * 0.35)) 55%, transparent); }
+    .ambient-hair { position: absolute; top: -1px; left: var(--hair-l, 12%); right: var(--hair-r, 12%); height: 1px; pointer-events: none;
+      background: linear-gradient(90deg, transparent, rgb(var(--amb) / 0.6), transparent); opacity: 0.8; transition: opacity 400ms var(--ease-out); }
+    .ambient:hover > .ambient-light, .ambient:focus-visible > .ambient-light, .ambient:hover > .ambient-hair { opacity: 1; }
+
+    /* ---- Panel header bar (panel_head in _macros.html.j2) -------------------------------------------------
+       Icon tile: a small dark glass square, the glyph in slate. Rule: a full-width hairline under the bar
+       (::before) and one short ice-blue segment that starts under the icon (::after, glowing through
+       drop-shadow so only the lit part glows). On panel hover the segment draws out further, the glyph turns ice
+       blue and the panel's border brightens; under reduced motion it changes without moving. */
+    .panel { --ice: 56 189 248; transition: border-color 300ms var(--ease-out); }
+    .panel.slab:hover { border-color: rgb(255 255 255 / 0.16); }
+    .panel-head { position: relative; }
+    .panel-rule::before { content: ""; position: absolute; inset: auto 0 0 0; height: 1px; pointer-events: none;
+      background: linear-gradient(90deg, rgb(255 255 255 / 0.10), rgb(255 255 255 / 0.06) 45%, rgb(255 255 255 / 0.03)); }
+    .panel-rule::after { content: ""; position: absolute; left: 0; bottom: 0; width: min(46%, 420px); height: 1px; pointer-events: none;
+      background: linear-gradient(90deg, rgb(var(--ice) / 0), rgb(var(--ice) / 0.85) 12%, rgb(var(--ice) / 0.25) 55%, rgb(var(--ice) / 0));
+      filter: drop-shadow(0 0 3px rgb(var(--ice) / 0.9)); transform-origin: 0 50%; transform: scaleX(0.6); opacity: 0.75;
+      transition: transform 700ms var(--ease-out), opacity 400ms var(--ease-out); }
+    .panel:hover > .panel-rule::after, .panel:focus-within > .panel-rule::after { transform: scaleX(1); opacity: 1; }
+    .panel-glyph { color: rgb(203 213 225); border: 1px solid rgb(255 255 255 / 0.09);
+      background: linear-gradient(180deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.015));
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.5);
+      transition: color 300ms var(--ease-out), border-color 300ms var(--ease-out), box-shadow 300ms var(--ease-out); }
+    .panel:hover .panel-glyph { color: rgb(186 230 253); border-color: rgb(var(--ice) / 0.30);
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.10), 0 0 14px -3px rgb(var(--ice) / 0.55); }
+    @media (prefers-reduced-motion: reduce) { .panel-rule::after { transition: none; } }
+
+    /* ---- Active card: only on panels marked .scanning, i.e. while an AI stage is working ------------------
+       A mint highlight runs around the 1px border (::before, a masked conic gradient turned by --angle) and a
+       still, soft mint glow sits around the card (::after). The script at the end of <body>
+       turns the highlight with GSAP. Without it, or with reduced motion, the card keeps a still mint edge and glow, so
+       the working state stays visible. Neither layer takes the pointer. */
+    .scanning { position: relative; isolation: isolate; --angle: 200deg; }
+    .scanning::before {
+      content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+      background: conic-gradient(from var(--angle), transparent 0deg 250deg, rgb(140 230 190 / 0.15) 290deg,
+                  rgb(140 230 190 / 0.85) 340deg, rgb(255 255 255 / 0.95) 352deg, transparent 360deg);
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor; mask-composite: exclude;
+    }
+    .scanning::after {
+      content: ""; position: absolute; inset: -1px; z-index: -1; border-radius: inherit; pointer-events: none;
+      box-shadow: 0 0 0 1px rgb(140 230 190 / 0.22), 0 0 30px -6px rgb(140 230 190 / 0.45);
+      opacity: 0.6;
+    }
+
+    /* ---- Pipeline node graph (_pipeline.html.j2) ------------------------------------------------------
+       Wires: solid emerald into finished nodes, dashed into the active one, dashed and faint when idle. On large
+       screens they are curved SVG paths; stacked, a 1px line. The pulse path is a short lit dash GSAP moves along
+       finished and active wires (see the script below); it rests invisible under reduced motion. */
+    .wire-line { background: rgb(255 255 255 / 0.10); }
+    .wire[data-state="done"] .wire-line { background: rgb(var(--emerald) / 0.45); }
+    .wire[data-state="live"] .wire-line { background: repeating-linear-gradient(180deg, rgb(var(--emerald) / 0.6) 0 3px, transparent 3px 7px); }
+    .wire-path { stroke: rgb(255 255 255 / 0.14); stroke-width: 1.25; stroke-dasharray: 3 4; }
+    .wire[data-state="done"] .wire-path { stroke: rgb(var(--emerald) / 0.45); stroke-dasharray: none; }
+    .wire[data-state="live"] .wire-path { stroke: rgb(var(--emerald) / 0.6); }
+    .wire-pulse { stroke: #8CE6BE; stroke-width: 2; stroke-linecap: round; opacity: 0; filter: drop-shadow(0 0 3px rgb(var(--emerald) / 0.9)); }
+    /* Ports sit exactly on the node's vertical centre, where the wire ends. */
+    .port { width: 7px; height: 7px; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.25); background: #17181C; }
+    [data-node-state="done"] .port { border-color: rgb(var(--emerald) / 0.8); background: rgb(var(--emerald) / 0.8); }
+    [data-node-state="live"] .port, [data-node-state="human"] .port { border-color: #8CE6BE; }
+    [data-node-state="failed"] .port { border-color: rgb(251 113 133 / 0.9); background: rgb(251 113 133 / 0.2); }
+
+
+    /* ---- Micro-interactions --------------------------------------------------------------------------
+       .press: every button and button-like link dips to 97% while pressed (160ms, ease-out), so a click is felt.
+       Disclosure: an opened <details> fades its body in from 4px above (200ms), instead of snapping open. */
+    .press { transition-property: color, background-color, border-color, transform; transition-duration: 150ms; transition-timing-function: var(--ease-out); }
+    .press:not(:disabled):active { transform: scale(0.97); transition-duration: 160ms; }
+    details[open] > .disclose { animation: disclose 200ms var(--ease-out); }
+    @keyframes disclose { from { opacity: 0; transform: translateY(-4px); } }
+
+    /* ---- Decision dock buttons ------------------------------------------------------------------------
+       Both are glass on the dock's near-black, one family: same height, radius, type and 16px glyph. Approve is
+       emerald glass (a tinted face lit from the top edge, an emerald rim and a low glow that grows on hover);
+       Request changes is neutral glass that only takes a muted rose rim and glow on hover. The element-qualified
+       selectors outrank Tailwind's test-pinned tokens (.bg-emerald-600, .border-white/20), which load after this
+       sheet. GSAP (in _actions.html.j2) adds the lift and the press; these rules own colour, rim and glow only. */
+    button.approve, button.revise {
+      transition: background-color 220ms var(--ease-out), border-color 220ms var(--ease-out), box-shadow 260ms var(--ease-out), color 220ms var(--ease-out), transform 160ms var(--ease-out);
+    }
+    button.approve {
+      color: #ECFDF5;
+      background-color: rgb(16 185 129 / 0.14);
+      background-image: linear-gradient(180deg, rgb(110 231 183 / 0.2), rgb(52 211 153 / 0.04) 55%, rgb(52 211 153 / 0) 100%);
+      border: 1px solid rgb(52 211 153 / 0.45);
+      box-shadow: inset 0 1px 0 rgb(209 250 229 / 0.32), 0 0 16px -2px rgb(16 185 129 / 0.22), 0 10px 22px -14px rgb(0 0 0 / 0.95);
+    }
+    button.approve svg { color: #A7F3D0; filter: drop-shadow(0 0 4px rgb(52 211 153 / 0.55)); }
+    button.approve:not(:disabled):hover {
+      background-color: rgb(16 185 129 / 0.22);
+      border-color: rgb(110 231 183 / 0.65);
+      box-shadow: inset 0 1px 0 rgb(209 250 229 / 0.42), 0 0 26px -2px rgb(16 185 129 / 0.4), 0 14px 26px -14px rgb(0 0 0 / 0.95);
+    }
+    button.approve:not(:disabled):active { background-color: rgb(16 185 129 / 0.3); }
+    button.revise {
+      color: #CBD5E1;
+      background-color: rgb(255 255 255 / 0.05);
+      border-color: rgb(255 255 255 / 0.1);
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 10px 22px -14px rgb(0 0 0 / 0.95);
+    }
+    button.revise:not(:disabled):hover {
+      color: #F1F5F9;
+      background-color: rgb(255 255 255 / 0.07);
+      border-color: rgb(253 164 175 / 0.28);
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.09), 0 0 20px -4px rgb(251 113 133 / 0.22), 0 14px 26px -14px rgb(0 0 0 / 0.95);
+    }
+    button.revise:not(:disabled):active { background-color: rgb(255 255 255 / 0.09); }
+    /* Open dock: Request changes folds to its glyph, so it squares up beside send and cancel. */
+    [data-open="true"] > button.revise { padding-inline: 13px; }
+    button.revise { transition-property: background-color, border-color, box-shadow, color, transform, padding; }
+    button.approve:focus-visible, button.revise:focus-visible { outline: 2px solid rgb(226 232 240 / 0.75); outline-offset: 3px; }
+    @media (prefers-reduced-motion: reduce) { button.approve, button.revise { transition-duration: 1ms; } }
+
+    /* ---- Expanding pill (Trash bar) ----------------------------------------------------------------- */
+    .expand { display: grid; grid-template-columns: 0fr; transition: grid-template-columns 520ms var(--ease-out), opacity 300ms var(--ease-out); opacity: 0; }
+    .expand > * { min-width: 0; overflow: hidden; }
+    [data-open="true"] > .expand, [data-open="true"] .expand-open { grid-template-columns: 1fr; opacity: 1; }
+    [data-open="true"] .collapse-on-open { grid-template-columns: 0fr; opacity: 0; }
+    .collapse-on-open { display: grid; grid-template-columns: 1fr; transition: grid-template-columns 520ms var(--ease-out), opacity 240ms var(--ease-out); }
+    .collapse-on-open > * { min-width: 0; overflow: hidden; }
+    .rise { animation: rise 420ms var(--ease-out); }
+    /* One entrance per grid, on the index only: cards rise 6px and fade in, 40ms apart (--i set per card). The
+       fill mode is backwards, so once it ends the hover lift owns the transform again. */
+    .enter-grid > * { animation: enter 300ms var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 40ms); }
+    @keyframes enter { from { opacity: 0; transform: translateY(6px); } }
+    @keyframes rise { from { opacity: 0; transform: translateY(10px) scale(0.985); filter: blur(4px); } }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+      .lift:hover, .lift:active { transform: none; }
+    }
   </style>
 </head>
 <body class="min-h-full bg-slate-950 bg-cover bg-center bg-no-repeat bg-fixed font-sans text-slate-200 antialiased"
       style="background-image: url('/ui/static/bg.png');">
-  {# Shading over the photograph: the silhouette stays lit at the top, panels below stay readable. #}
-  <div aria-hidden="true" class="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_50%_28%,rgb(2_6_23/0.05),rgb(2_6_23/0.55)_68%,rgb(2_6_23/0.8))]"></div>
+  {# Shading over the photograph: the silhouette stays lit at the top, panels below stay readable; a faint indigo
+     and emerald bloom gives the room its colour. #}
+  <div aria-hidden="true" class="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_at_50%_28%,rgb(2_6_23/0.05),rgb(2_6_23/0.6)_66%,rgb(2_6_23/0.88))]"></div>
+  <div aria-hidden="true" class="pointer-events-none fixed inset-0 bg-[radial-gradient(60%_40%_at_12%_100%,rgb(79_70_229/0.10),transparent),radial-gradient(50%_40%_at_95%_90%,rgb(16_185_129/0.07),transparent)]"></div>
 
   {# Floating navigation pill. #}
-  <header class="fixed left-1/2 top-4 z-40 w-[min(76rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-full border border-white/10 bg-black/40 px-4 py-3 shadow-[0_8px_32px_-8px_rgb(0_0_0/0.6)] backdrop-blur-xl sm:px-6">
+  <header class="fixed left-1/2 top-4 z-40 w-[min(76rem,calc(100%-1.5rem))] -translate-x-1/2 rounded-xl border border-white/10 bg-black/55 px-4 py-2.5 shadow-[0_10px_32px_-10px_rgb(0_0_0/0.7)] backdrop-blur-xl sm:px-6">
     <div class="flex items-center justify-between gap-3">
-      <a href="/ui" class="group flex min-w-0 items-center gap-2 rounded-full sm:gap-3" aria-label="OBSERVA incident review, all reports">
-        <svg class="h-4 w-4 shrink-0 text-amber-300 sm:h-5 sm:w-5 drop-shadow-[0_0_6px_rgb(251_191_36/0.7)]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.5l1.6 7.1c.2.9.9 1.6 1.8 1.8l7.1 1.6-7.1 1.6c-.9.2-1.6.9-1.8 1.8L12 22.5l-1.6-7.1c-.2-.9-.9-1.6-1.8-1.8L1.5 12l7.1-1.6c.9-.2 1.6-.9 1.8-1.8L12 1.5z"/></svg>
-        <span class="font-serif text-[1.05rem] font-semibold uppercase leading-none tracking-[0.12em] text-slate-50 transition-colors duration-200 group-hover:text-white sm:text-[1.5rem] sm:tracking-[0.22em]">Observa</span>
-        <span class="hidden border-l border-white/10 pl-3 text-[11px] font-medium uppercase tracking-[0.2em] text-slate-400 md:inline">Incident review</span>
+      <a href="/ui" class="group flex min-w-0 items-center gap-2 rounded-md sm:gap-3" aria-label="OBSERVA incident review, all reports">
+        <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="rgb(165 180 252)" stroke-width="2"/><circle cx="12" cy="12" r="2.6" fill="rgb(52 211 153)"/></svg>
+        <span class="font-display text-[1.02rem] font-semibold uppercase leading-none tracking-[0.2em] text-slate-50 transition-colors duration-200 group-hover:text-white sm:text-[1.15rem] sm:tracking-[0.26em]">Observa</span>
+        <span class="hidden border-l border-white/10 pl-3 text-[12px] font-medium text-slate-400 md:inline">Incident review</span>
       </a>
-      <nav class="flex shrink-0 items-center gap-1 text-sm" aria-label="Main">
-        <a href="/ui" class="rounded-full px-2 py-1.5 text-slate-300 transition duration-150 ease-out hover:bg-white/10 hover:text-white sm:px-3.5">Reports</a>
-        <a href="/docs" class="rounded-full px-2 py-1.5 text-slate-300 transition duration-150 ease-out hover:bg-white/10 hover:text-white sm:px-3.5">API</a>
+      {# Below sm the links do not fit beside the wordmark, so they fold into a menu button: the same items drop
+         down as a column of full-width rows under the header. From sm up the menu is the plain inline row. #}
+      <nav class="flex shrink-0 items-center text-sm" aria-label="Main">
+        <button type="button" id="main-menu-toggle" aria-expanded="false" aria-controls="main-menu" aria-label="Open menu"
+                class="grid h-10 w-10 cursor-pointer place-items-center rounded-md text-slate-300 transition-colors duration-150 hover:bg-white/10 hover:text-white sm:hidden">
+          <svg data-menu-icon="closed" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          <svg data-menu-icon="open" class="hidden h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+        <div id="main-menu" data-menu="closed"
+             class="absolute right-0 top-[calc(100%+0.5rem)] hidden w-60 flex-col items-stretch gap-1 rounded-xl border border-white/10 bg-[#0b0c10]/95 p-2 shadow-[0_18px_40px_-12px_rgb(0_0_0/0.9)] data-[menu=open]:flex sm:static sm:flex sm:w-auto sm:flex-row sm:items-center sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
+        <a href="/ui" class="rounded-md px-3 py-2.5 text-slate-300 transition duration-150 ease-out hover:bg-white/10 hover:text-white sm:px-3.5 sm:py-1.5">Reports</a>
+        <a href="/docs" class="rounded-md px-3 py-2.5 text-slate-300 transition duration-150 ease-out hover:bg-white/10 hover:text-white sm:px-3.5 sm:py-1.5">API</a>
         {% if viewer %}
-        <span class="mx-1.5 hidden h-5 w-px bg-white/10 sm:block" aria-hidden="true"></span>
-        <span data-testid="signed-in-as" class="hidden items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 font-mono text-xs text-slate-300 sm:inline-flex"><span class="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgb(52_211_153/0.9)]" aria-hidden="true"></span>{{ viewer.reviewer_id }}</span>
+        <span class="my-1 h-px bg-white/10 sm:mx-1.5 sm:my-0 sm:block sm:h-5 sm:w-px" aria-hidden="true"></span>
+        <span data-testid="signed-in-as" class="inline-flex items-center gap-2 self-start rounded-md border border-white/10 bg-white/5 px-3 py-1 font-mono text-xs text-slate-300 max-sm:mx-1 max-sm:my-1 sm:self-auto"><span class="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgb(52_211_153/0.9)]" aria-hidden="true"></span>{{ viewer.reviewer_id }}</span>
         {% if can_reset %}
-        <button data-testid="reset-trigger" type="button" aria-haspopup="dialog" aria-controls="reset-dialog" onclick="document.getElementById('reset-dialog').showModal()" class="ml-1 shrink-0 rounded-full border border-rose-400/30 bg-rose-950/30 px-2.5 py-1.5 text-xs font-medium text-rose-200 hover:border-rose-300/60 hover:bg-rose-900/40 sm:px-3.5">Reset</button>
+        {# Trash-bar pill: the dark segment holds the bin; asking to reset slides a light segment out with
+           continue and cancel. Continue opens the confirmation dialog, which still asks for the token and phrase. #}
+        <div id="reset-pill" data-open="false" class="flex shrink-0 items-center self-start rounded-md border border-white/10 bg-white/[0.04] p-0.5 transition-colors duration-300 data-[open=true]:border-white/20 data-[open=true]:bg-white/[0.07] max-sm:mx-1 max-sm:my-1 sm:ml-1 sm:self-auto">
+          <button data-testid="reset-trigger" type="button" aria-expanded="false" aria-controls="reset-confirm"
+                  class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-rose-200 transition-colors duration-200 hover:bg-rose-500/15 hover:text-rose-100 sm:px-3">
+            <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/></svg>
+            <span class="collapse-on-open"><span>Reset</span></span>
+          </button>
+          <div id="reset-confirm" class="expand" aria-hidden="true">
+            <div><div class="ml-0.5 flex items-center gap-1 rounded-md bg-slate-100 p-1">
+              <button type="button" id="reset-continue" tabindex="-1" aria-haspopup="dialog" aria-controls="reset-dialog" aria-label="Continue to reset" title="Continue to reset" class="grid h-7 w-7 cursor-pointer place-items-center rounded-md bg-slate-950 text-rose-300 transition-transform duration-200 hover:scale-105"><svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.75l6 6 9-13.5"/></svg></button>
+              <button type="button" id="reset-cancel" tabindex="-1" aria-label="Cancel reset" title="Cancel" class="grid h-7 w-7 cursor-pointer place-items-center rounded-md bg-slate-950 text-white transition-transform duration-200 hover:scale-105"><svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18L18 6M6 6l12 12"/></svg></button>
+            </div></div>
+          </div>
+        </div>
         {% endif %}
-        <form method="post" action="/ui/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="cursor-pointer rounded-full px-2 py-1.5 text-slate-300 transition duration-150 ease-out hover:bg-white/10 hover:text-white sm:px-3.5">Sign out</button></form>
+        <form method="post" action="/ui/logout" class="flex"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="w-full cursor-pointer rounded-md px-3 py-2.5 text-left text-slate-300 transition duration-150 ease-out hover:bg-white/10 hover:text-white sm:px-3.5 sm:py-1.5">Sign out</button></form>
         {% elif sign_in_configured %}
-        <a href="/ui/login" class="ml-1 rounded-full border border-sky-400/40 bg-sky-500/10 px-4 py-1.5 font-medium text-sky-200 transition duration-150 ease-out hover:border-sky-300 hover:bg-sky-500/20 hover:text-white">Sign in</a>
+        <a href="/ui/login" class="rounded-md bg-slate-100 px-4 py-2.5 text-center font-medium text-slate-950 transition duration-150 ease-out hover:bg-white sm:ml-1 sm:py-1.5">Sign in</a>
         {% endif %}
+        </div>
       </nav>
     </div>
   </header>
+  <script>
+    /* Narrow-screen menu: the button opens and closes the dropdown; Escape, a click outside the header or widening
+       past sm closes it. From sm up the button is hidden and the menu is always the inline row. */
+    (() => {
+      const toggle = document.getElementById("main-menu-toggle");
+      const menu = document.getElementById("main-menu");
+      const header = toggle.closest("header");
+      const setOpen = (open) => {
+        menu.dataset.menu = open ? "open" : "closed";
+        toggle.setAttribute("aria-expanded", String(open));
+        toggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+        toggle.querySelector('[data-menu-icon="closed"]').classList.toggle("hidden", open);
+        toggle.querySelector('[data-menu-icon="open"]').classList.toggle("hidden", !open);
+      };
+      toggle.addEventListener("click", () => setOpen(menu.dataset.menu !== "open"));
+      document.addEventListener("click", (e) => { if (menu.dataset.menu === "open" && !header.contains(e.target)) setOpen(false); });
+      document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape" || menu.dataset.menu !== "open") return;
+        const pill = document.getElementById("reset-pill");
+        if (pill && pill.dataset.open === "true") return;  // the first Escape folds the reset pill, the next closes the menu
+        setOpen(false); toggle.focus();
+      });
+      matchMedia("(min-width: 640px)").addEventListener("change", (m) => { if (m.matches) setOpen(false); });
+    })();
+  </script>
 
   {% if can_reset %}
-  <dialog id="reset-dialog" aria-label="Reset demo data" class="w-[min(94vw,30rem)] rounded-2xl border border-rose-400/30 bg-slate-950 p-6 text-slate-100 shadow-2xl backdrop:bg-black/75">
-    <form method="post" action="/ui/reset" class="space-y-4">
-      <h2 class="font-serif text-2xl">Reset all demo data?</h2>
+  <dialog id="reset-dialog" aria-label="Reset demo data" class="w-[min(94vw,30rem)] rounded-xl border border-rose-400/25 bg-[#070910] p-0 text-slate-100 shadow-[0_30px_80px_-20px_rgb(0_0_0/0.95),0_0_50px_-20px_rgb(244_63_94/0.35)] backdrop:bg-black/75 backdrop:backdrop-blur-sm">
+    <form method="post" action="/ui/reset" class="space-y-4 p-6 sm:p-7">
+      <h2 class="font-display text-2xl font-semibold tracking-[-0.02em]">Reset all demo data?</h2>
       <p class="text-sm leading-6 text-slate-300">This permanently removes incidents, reports, review decisions, F5 memory, demo app data, and saved telemetry. All services restart with empty data. Sign-in settings and API keys stay in place.</p>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <label class="block text-sm">Your reviewer token<input name="reviewer_token" type="password" autocomplete="off" required class="mt-2 w-full rounded-lg border border-slate-600 bg-slate-900 p-3 text-white"></label>
-      <label class="block text-sm">Type RESET ALL DEMO DATA<input name="confirmation" type="text" autocomplete="off" required pattern="RESET ALL DEMO DATA" class="mt-2 w-full rounded-lg border border-slate-600 bg-slate-900 p-3 text-white"></label>
-      <div class="flex justify-end gap-3"><button type="button" onclick="document.getElementById('reset-dialog').close()" class="rounded-full px-4 py-2 text-slate-300 hover:bg-white/10">Cancel</button><button type="submit" class="rounded-full bg-rose-600 px-4 py-2 font-semibold text-white hover:bg-rose-500">Erase and restart</button></div>
+      <label class="block text-sm text-slate-300">Your reviewer token<input name="reviewer_token" type="password" autocomplete="off" required class="mt-2 w-full rounded-xl border border-white/10 bg-black/50 p-3 font-mono text-white transition focus:border-rose-300/60 focus:outline-none focus:ring-2 focus:ring-rose-400/25"></label>
+      <label class="block text-sm text-slate-300">Type RESET ALL DEMO DATA<input name="confirmation" type="text" autocomplete="off" required pattern="RESET ALL DEMO DATA" class="mt-2 w-full rounded-xl border border-white/10 bg-black/50 p-3 font-mono text-white transition focus:border-rose-300/60 focus:outline-none focus:ring-2 focus:ring-rose-400/25"></label>
+      <div class="flex justify-end gap-3 pt-1"><button type="button" onclick="document.getElementById('reset-dialog').close()" class="rounded-md px-4 py-2 text-slate-300 hover:bg-white/10">Cancel</button><button type="submit" class="rounded-md bg-rose-600 px-5 py-2 font-semibold text-white shadow-[0_0_24px_-6px_rgb(244_63_94/0.7)] hover:bg-rose-500">Erase and restart</button></div>
     </form>
   </dialog>
+  <script>
+    (() => {
+      const pill = document.getElementById("reset-pill");
+      const trigger = pill.querySelector('[data-testid="reset-trigger"]');
+      const confirmBox = document.getElementById("reset-confirm");
+      const go = document.getElementById("reset-continue");
+      const cancel = document.getElementById("reset-cancel");
+      const setOpen = (open) => {
+        pill.dataset.open = String(open);
+        trigger.setAttribute("aria-expanded", String(open));
+        confirmBox.setAttribute("aria-hidden", String(!open));
+        go.tabIndex = cancel.tabIndex = open ? 0 : -1;
+        if (open) go.focus();
+      };
+      trigger.addEventListener("click", () => setOpen(pill.dataset.open !== "true"));
+      cancel.addEventListener("click", () => { setOpen(false); trigger.focus(); });
+      go.addEventListener("click", () => { setOpen(false); document.getElementById("reset-dialog").showModal(); });
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape" && pill.dataset.open === "true") { setOpen(false); trigger.focus(); } });
+    })();
+  </script>
   {% endif %}
 
   <main class="relative mx-auto max-w-[88rem] px-4 pb-16 pt-28 sm:px-6 lg:px-8 lg:pt-32">
     {% block content %}{% endblock %}
   </main>
+  <script>
+    (() => {
+      /* One copy of GSAP for the page: fetched from jsdelivr the first time a driver below needs it, never twice. */
+      let waiting = null;
+      const withGsap = (fn) => {
+        if (window.gsap) return fn();
+        if (waiting) return waiting.push(fn);
+        waiting = [fn];
+        const s = document.createElement("script");
+        s.src = "https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js";
+        s.onload = () => waiting.forEach((f) => f());
+        document.head.append(s);
+      };
+
+      /* Pipeline wires: a short lit dash runs along each finished or active wire, one wire after the next, then rests
+         for a few seconds, so the light reads as a signal passing through the graph. Off under reduced motion. */
+      const pulses = [...document.querySelectorAll(".wire-pulse")];
+      if (pulses.length) withGsap(() => gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
+        pulses.forEach((p, i) => gsap.timeline({ repeat: -1, repeatDelay: 2.6, delay: 0.6 + i * 0.32 })
+          .fromTo(p, { attr: { "stroke-dashoffset": 0.22 } }, { attr: { "stroke-dashoffset": -1 }, duration: 1.4, ease: "power1.inOut" })
+          .fromTo(p, { opacity: 0 }, { opacity: 0.85, duration: 0.3, ease: "power1.out" }, 0)
+          .to(p, { opacity: 0, duration: 0.35, ease: "power1.in" }, 1.05));
+      }));
+
+      /* Ambient light (see the CSS above): each panel's light breathes very slowly, about 8s per breath, dimming
+         and swelling a little. Panels start at different points so a grid never pulses in lockstep. Off under
+         reduced motion, where the light simply stays on. */
+      const cores = [...document.querySelectorAll(".ambient-core")];
+      if (cores.length) withGsap(() => gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
+        cores.forEach((c, i) => gsap.fromTo(c, { opacity: 1, scale: 1 },
+          { opacity: 0.72, scale: 1.07, duration: 4 + (i % 3) * 0.6, ease: "sine.inOut", repeat: -1, yoyo: true }).totalTime(i * 1.7));
+      }));
+
+      /* Active cards (see the CSS above): GSAP turns one slow border highlight, only where the server marked a panel
+         .scanning (it does so only while an AI stage works). gsap.matchMedia() runs it only without reduced motion and
+         reverts it if that preference turns on. Each card starts at a different point of the loop so a grid of active
+         cards does not move in lockstep. */
+      const panels = [...document.querySelectorAll(".scanning")];
+      if (panels.length) withGsap(() => gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
+        panels.forEach((el, i) => {
+          gsap.fromTo(el, { "--angle": "0deg" }, { "--angle": "360deg", duration: 8, ease: "none", repeat: -1 }).progress((i * 0.37) % 1);
+        });
+      }));
+
+    })();
+  </script>
 </body>
 </html>

@@ -1,76 +1,243 @@
-{% macro activity_event(event) %}
-<li data-activity-stage="{{ event.stage }}" data-activity-status="{{ event.status }}" class="flex items-start gap-3 rounded-xl border border-white/10 bg-white/[0.025] px-3 py-2.5 text-sm">
-  <span class="min-w-7 rounded border border-sky-300/30 bg-sky-300/10 px-1.5 py-0.5 text-center font-mono text-[10px] text-sky-200">{{ event.stage }}</span>
-  <span class="min-w-0 flex-1 text-slate-200">{{ event.label }}</span>
-  <time class="shrink-0 font-mono text-[11px] text-slate-500" datetime="{{ event.at.isoformat() }}">{{ event.at.strftime('%H:%M:%S') }}</time>
+{% from "_macros.html.j2" import icon %}
+{#- Live activity: an incident event feed. On the report pages it is a sidebar card that opens a full-height glass
+    drawer from the right (activity_drawer); on the incident progress page the same feed sits inline in a panel.
+    Each event is one row on a hairline rail: a node coloured by its stage and shaped by its status, then a neutral
+    mono stage pill, the label, and a tiny time; a result after " · " sits under it. Colour lives in the nodes and the
+    live dot only; every pill is the same quiet glass. Labels are the app's allowlisted strings, shown whole. -#}
+{% set STAGE_LOOK = {
+  "F1": ("bg-sky-400", "border-sky-400"),
+  "F2": ("bg-violet-400", "border-violet-400"),
+  "F3": ("bg-teal-400", "border-teal-400"),
+  "F4": ("bg-emerald-400", "border-emerald-400"),
+  "F7": ("bg-slate-300", "border-slate-300"),
+} %}
+{% macro stage_tag(stage) %}<span class="inline-flex shrink-0 items-center rounded-full border border-white/10 bg-white/5 px-1.5 font-mono text-[10px] font-medium leading-4 tracking-wide text-slate-300 shadow-[inset_0_1px_0_rgb(255_255_255/0.05)]">{{ stage }}</span>{% endmacro %}
+
+{% macro activity_event(event, newest=false) %}
+{% set look = STAGE_LOOK.get(event.stage, STAGE_LOOK["F7"]) %}
+{% set parts = event.label.split(" · ", 1) %}
+<li data-activity-stage="{{ event.stage }}" data-activity-status="{{ event.status }}" class="act-row relative grid grid-cols-[20px_minmax(0,1fr)] gap-x-3 rounded-lg py-2 pr-2">
+  {#- The node sits on the rail: a filled dot when a stage finished, a hollow ring when it started (pulsing only on the
+      newest event, the one still at work), a dashed ring while waiting to retry, a rose ring when failed. The label
+      always says the same in words. -#}
+  <span aria-hidden="true" class="flex justify-center pt-[5px]">
+    {% if event.status == "running" %}
+    <span class="act-node relative h-2.5 w-2.5 rounded-full border-2 bg-[#0A0A0C] {{ look[1] }}">{% if newest %}<span class="act-ping absolute -inset-[3px] rounded-full border {{ look[1] }}"></span>{% endif %}</span>
+    {% elif event.status == "retrying" %}
+    <span class="act-node h-2.5 w-2.5 rounded-full border border-dashed border-slate-400"></span>
+    {% elif event.status == "failed" %}
+    <span class="act-node h-2.5 w-2.5 rounded-full border-2 border-rose-400/80 bg-rose-400/10"></span>
+    {% else %}
+    <span class="act-node mt-px h-2 w-2 rounded-full {{ look[0] }}"></span>
+    {% endif %}
+  </span>
+  {#- Three columns: the pill, the text, the time. Pill and time sit on a 20px line box, so both centre on the first
+      line of the label; the result line starts under the label, not under the pill. -#}
+  <div class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] gap-x-2.5 font-inter">
+    <span class="flex h-5 items-center">{{ stage_tag(event.stage) }}</span>
+    <p class="text-[13px] leading-5 {{ 'text-slate-100' if newest else 'text-slate-300' }}">{{ parts[0] }}</p>
+    <time class="flex h-5 items-center font-mono text-[10px] tabular-nums text-slate-500" datetime="{{ event.at.isoformat() }}">{{ event.at.strftime('%H:%M:%S') }}</time>
+    {% if parts | length > 1 %}<p class="col-start-2 mt-0.5 text-xs leading-5 {{ 'text-rose-300/80' if event.status == 'failed' else 'text-slate-500' }}">{{ parts[1] }}</p>{% endif %}
+  </div>
 </li>
 {% endmacro %}
+
+{#- Live state, shown as a dot and a capsule: Live (emerald, pulsing) while a stage is at work or the incident is still
+    open, Complete (sky, steady) once the report is published, Stalled (rose glass) when nothing has moved for five
+    minutes, Failed (rose) after a failed event, Waiting (slate) otherwise. The word always names the state. -#}
+{% set latest = activity.events[0] if activity.events else none %}
+{% set working = (latest and latest.status in ("running", "retrying")) or (incident is defined and incident.status == "open") %}
+{% if latest and latest.status == "failed" %}{% set live_word, live_tone = "Failed", "failed" %}
+{% elif activity.stale %}{% set live_word, live_tone = "Stalled", "stale" %}
+{% elif working %}{% set live_word, live_tone = "Live", "live" %}
+{% elif latest and latest.stage == "F7" %}{% set live_word, live_tone = "Complete", "done" %}
+{% else %}{% set live_word, live_tone = "Waiting", "idle" %}{% endif %}
+{% set DOT = {"live": "bg-emerald-400 shadow-[0_0_8px_rgb(52_211_153/0.7)]", "done": "bg-sky-300 shadow-[0_0_8px_rgb(125_211_252/0.6)]",
+              "stale": "bg-rose-400 shadow-[0_0_8px_rgb(251_113_133/0.55)]", "failed": "bg-rose-400 shadow-[0_0_8px_rgb(251_113_133/0.55)]", "idle": "bg-slate-500"} %}
+{% macro live_dot(size="h-2 w-2") %}
+<span aria-hidden="true" class="relative flex {{ size }} shrink-0">
+  {% if live_tone == "live" %}<span class="act-beacon absolute inset-0 rounded-full bg-emerald-400"></span>{% endif %}
+  <span class="relative {{ size }} rounded-full {{ DOT[live_tone] }}"></span>
+</span>
+{% endmacro %}
+{% macro live_badge() %}
+<span class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-[3px] font-mono text-[10px] font-medium uppercase leading-none tracking-wider {{ 'border-rose-500/20 bg-rose-500/10 text-rose-300' if live_tone in ('stale', 'failed') else 'border-white/10 bg-white/5 text-slate-300' }}">{{ live_dot("h-1.5 w-1.5") }}{{ live_word }}</span>
+{% endmacro %}
+
+{% macro activity_body() %}
+{% if activity.stale %}<p class="mb-4 flex items-start gap-2.5 rounded-lg border border-white/[0.06] bg-white/[0.03] px-3 py-2.5 font-inter text-xs leading-5 text-slate-400">{{ icon("clock", "mt-0.5 h-3.5 w-3.5 text-rose-300/80", "1.75") }}No new activity for over 5 minutes. Check the worker status if this continues.</p>{% endif %}
+<ol class="act-feed" aria-label="Recent incident events">
+  {% for event in activity.events[:12] %}
+  {{ activity_event(event, loop.first) }}
+  {% else %}
+  <li class="py-3 pl-8 font-inter text-[13px] text-slate-500">Waiting for the first recorded activity.</li>
+  {% endfor %}
+</ol>
+{% if activity.events | length > 12 %}
+<details data-testid="show-all-activity" class="group/all mt-2">
+  <summary class="ml-8 inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md px-2 py-1 font-inter text-xs font-medium text-slate-400 transition-colors duration-150 hover:bg-white/[0.05] hover:text-white [&::-webkit-details-marker]:hidden">{{ icon("arrow-right", "h-3 w-3 transition-transform duration-200 group-open/all:rotate-90", "2") }}Show all activity ({{ activity.events | length }} events)</summary>
+  <ol class="act-feed disclose mt-1" aria-label="Earlier incident events">
+    {% for event in activity.events[12:] %}{{ activity_event(event) }}{% endfor %}
+  </ol>
+</details>
+{% endif %}
+<details class="group/svc mt-6 border-t border-white/[0.06] pt-4">
+  <summary class="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md px-2 py-1 font-inter text-xs font-medium text-slate-400 transition-colors duration-150 hover:bg-white/[0.05] hover:text-white [&::-webkit-details-marker]:hidden">{{ icon("arrow-right", "h-3 w-3 transition-transform duration-200 group-open/svc:rotate-90", "2") }}Technical details by service</summary>
+  <ul class="disclose mt-3 divide-y divide-white/[0.05]">
+    {% for service in activity.services %}
+    <li class="flex items-start gap-3 py-2.5">
+      {{ stage_tag(service.name) }}
+      <span class="min-w-0 flex-1 font-inter text-xs leading-4 {{ 'text-slate-300' if service.event else 'text-slate-500' }}">{{ service.event.label if service.event else 'No recorded activity yet' }}</span>
+      <span class="shrink-0 font-mono text-[10px] leading-4 text-slate-500">{{ service.event.status if service.event else 'waiting' }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="mt-3 font-inter text-[11.5px] leading-5 text-slate-500">Incident-specific status events are shown here. Provider output and raw container logs are not displayed.</p>
+</details>
+{% endmacro %}
+
+<style>
+  /* The rail: one short segment per row, from 5px under its node to 5px above the next node, so the line never runs
+     through a hollow node and works on any surface. The last row of a list has none. */
+  .act-row::after { content: ""; position: absolute; left: 9.5px; top: 27px; bottom: -9px; width: 1px; background: linear-gradient(to bottom, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.05)); }
+  .act-feed > .act-row:last-child::after { display: none; }
+  .act-row { transition: background-color 160ms var(--ease-out); }
+  .act-row:hover { background-color: rgb(255 255 255 / 0.025); }
+  @keyframes act-ping { 0% { transform: scale(0.7); opacity: 0.8; } 80%, 100% { transform: scale(1.8); opacity: 0; } }
+  .act-ping, .act-beacon { animation: act-ping 2.4s cubic-bezier(0.2, 0.7, 0.3, 1) infinite; }
+  @media (prefers-reduced-motion: reduce) { .act-ping, .act-beacon { animation: none; opacity: 0; } }
+  #activity-drawer .act-scroll { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.14) transparent; }
+</style>
+
 {% if activity_drawer | default(false) %}
 <div data-testid="activity-rail" class="mb-5">
-  <button data-testid="activity-drawer-toggle" id="activity-drawer-toggle" type="button" aria-controls="activity-drawer" aria-expanded="false" class="w-full rounded-2xl border border-sky-300/20 bg-slate-950/70 p-4 text-left shadow-[0_18px_45px_-30px_rgb(0_0_0/0.9)] backdrop-blur-xl transition hover:border-sky-300/45 focus-visible:outline-sky-300">
-    <span class="flex items-center justify-between gap-3"><span class="font-serif text-xl font-semibold text-slate-50">Live activity</span><span class="rounded-full border border-sky-300/20 bg-sky-300/10 px-2 py-0.5 font-mono text-xs text-sky-200">{{ activity.events | length }}</span></span>
-    <span class="mt-2 block text-xs leading-5 text-slate-300">{{ activity.summary }}</span>
-    <span class="mt-2 block text-xs font-medium text-sky-200">Open activity →</span>
+  {#- The sidebar card is one button (the panel header rebuilt from spans, since a <button> may not hold a <header>
+      or a heading): the title with its live dot and event count, the state capsule and update time, the summary,
+      the latest event, and an "Open activity" bar styled like Download Markdown. -#}
+  <button data-testid="activity-drawer-toggle" id="activity-drawer-toggle" type="button" aria-controls="activity-drawer" aria-expanded="false" class="panel slab ambient group/act block w-full rounded-xl text-left transition-[border-color] duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300" style="--amb: 56 189 248; --amb-x: 22%; --amb-y: -90px; --amb-w: 440px; --amb-a: 0.17">
+    <span aria-hidden="true" class="ambient-light"><span class="ambient-core"></span></span>
+    <span class="panel-head panel-rule flex items-center gap-3 px-6 py-4">
+      <span aria-hidden="true" class="panel-glyph grid h-7 w-7 shrink-0 place-items-center rounded-md">{{ icon("activity", "h-3.5 w-3.5", "1.6") }}</span>
+      <span class="min-w-0 font-inter text-[0.9375rem] font-semibold leading-6 tracking-[-0.015em] text-slate-50">Live activity</span>
+      {{ live_dot() }}
+      <span class="ml-auto shrink-0 rounded-md border border-white/[0.07] bg-white/[0.03] px-2 py-0.5 font-mono text-[11px] leading-5 tabular-nums text-slate-400" title="{{ activity.events | length }} recorded events">{{ activity.events | length }}</span>
+    </span>
+    <span class="block px-6 pb-6 pt-4 font-inter">
+      <span class="flex items-center justify-between gap-3">{{ live_badge() }}{% if activity.updated %}<span class="font-mono text-[10px] tabular-nums text-slate-500">{{ activity.updated.strftime('%H:%M:%S') }} UTC</span>{% endif %}</span>
+      <span class="mt-3 block text-[13.5px] font-medium leading-5 text-slate-100">{{ activity.summary }}</span>
+      {% if latest and latest.label != activity.summary %}
+      <span class="mt-2 flex items-center gap-2">
+        {{ stage_tag(latest.stage) }}
+        <span class="min-w-0 flex-1 truncate text-xs text-slate-400">{{ latest.label.split(" · ", 1)[0] }}</span>
+      </span>
+      {% endif %}
+      <span class="mt-5 flex h-10 w-full items-center gap-2.5 rounded-lg border border-white/10 bg-white/[0.05] px-3.5 text-[13px] font-medium text-slate-200 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_10px_22px_-14px_rgb(0_0_0/0.95)] transition-[background-color,border-color,color] duration-200 ease-out group-hover/act:border-white/20 group-hover/act:bg-white/[0.08] group-hover/act:text-white">
+        <span class="text-slate-400 transition-colors duration-200 group-hover/act:text-slate-100">{{ icon("history", "h-4 w-4", "1.75") }}</span>
+        Open activity
+        <svg aria-hidden="true" class="ml-auto h-3.5 w-3.5 text-slate-500 transition-[transform,color] duration-200 ease-out group-hover/act:translate-x-0.5 group-hover/act:text-slate-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </span>
+    </span>
   </button>
-  <section data-testid="live-activity" id="activity-drawer" role="dialog" aria-label="Live activity" hidden class="fixed inset-x-3 bottom-3 top-24 z-50 overflow-y-auto rounded-2xl border border-sky-300/30 bg-slate-950 p-5 shadow-2xl sm:inset-x-auto sm:right-4 sm:w-[min(30rem,calc(100vw-2rem))] sm:p-6">
-{% else %}
-<section data-testid="live-activity" class="mb-7 rounded-2xl border border-white/10 bg-slate-950/65 p-5 shadow-[0_18px_45px_-30px_rgb(0_0_0/0.9)] backdrop-blur-xl sm:p-7" aria-label="Incident activity">
-{% endif %}
-  <div class="flex flex-wrap items-start justify-between gap-3">
-    <div>
-      <h2 class="font-serif text-2xl font-semibold text-slate-50">Live activity</h2>
-      <p data-testid="activity-summary" class="mt-2 text-sm text-sky-100">{{ activity.summary }}</p>
-      {% if incident is defined and incident.status == "open" %}<p class="mt-1 text-xs text-slate-400">F1 confirms recovery only after all alerts stay healthy for 60 seconds. Initial analysis may run while the incident is still active.</p>{% endif %}
-    </div>
-    {% if activity_drawer | default(false) %}<button id="activity-drawer-close" type="button" class="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-medium text-sky-100 hover:bg-white/10" aria-label="Close live activity">Close ×</button>{% endif %}
-    <span class="font-mono text-xs text-slate-400">Last update: {{ activity.updated.strftime('%H:%M:%S UTC') if activity.updated else 'waiting for first event' }}</span>
-  </div>
-  {% if activity.stale %}<p class="mt-4 rounded-lg border border-amber-300/30 bg-amber-300/10 px-3 py-2 text-xs text-amber-100">No new activity for over 5 minutes. Check the worker status if this continues.</p>{% endif %}
-  <ol class="mt-5 space-y-2" aria-label="Recent incident events">
-    {% for event in activity.events[:12] %}
-    {{ activity_event(event) }}
-    {% else %}
-    <li class="text-sm text-slate-400">Waiting for the first recorded activity.</li>
-    {% endfor %}
-  </ol>
-  {% if activity.events | length > 12 %}
-  <details data-testid="show-all-activity" class="mt-4 border-t border-white/10 pt-4">
-    <summary class="cursor-pointer text-sm font-medium text-sky-200">Show all activity ({{ activity.events | length }} events)</summary>
-    <ol class="mt-3 space-y-2" aria-label="Earlier incident events">
-      {% for event in activity.events[12:] %}{{ activity_event(event) }}{% endfor %}
-    </ol>
-  </details>
-  {% endif %}
-  <details class="mt-5 border-t border-white/10 pt-4">
-    <summary class="cursor-pointer text-sm font-medium text-sky-200">Technical details by service</summary>
-    <div class="mt-3 grid gap-2 sm:grid-cols-2">
-      {% for service in activity.services %}
-      <div class="rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-xs">
-        <div class="flex items-center justify-between gap-2"><span class="font-mono font-semibold text-slate-200">{{ service.name }}</span><span class="text-slate-400">{{ service.event.status if service.event else 'waiting' }}</span></div>
-        <p class="mt-1 text-slate-400">{{ service.event.label if service.event else 'No recorded activity yet' }}</p>
+  <div id="activity-scrim" hidden class="fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px]"></div>
+  <section data-testid="live-activity" id="activity-drawer" role="dialog" aria-label="Live activity" hidden class="fixed inset-y-0 right-0 z-50 w-full border-l border-white/10 bg-[#0A0A0C]/95 shadow-2xl shadow-black/60 backdrop-blur-2xl sm:w-[28rem]">
+    <div class="flex h-full flex-col">
+      <header class="act-head relative shrink-0 border-b border-white/[0.06] px-6 pb-5 pt-6">
+        <span aria-hidden="true" class="pointer-events-none absolute inset-x-6 bottom-[-1px] h-px bg-gradient-to-r from-transparent via-sky-300/40 to-transparent"></span>
+        <div class="flex items-center gap-3">
+          <span aria-hidden="true" class="panel-glyph grid h-7 w-7 shrink-0 place-items-center rounded-md">{{ icon("activity", "h-3.5 w-3.5", "1.6") }}</span>
+          <h2 class="font-inter text-base font-semibold tracking-[-0.015em] text-slate-50">Live activity</h2>
+          {{ live_dot() }}
+          <button id="activity-drawer-close" type="button" aria-label="Close live activity" class="press ml-auto grid h-8 w-8 place-items-center rounded-md border border-white/10 bg-white/[0.04] text-slate-400 transition-colors duration-150 hover:border-white/20 hover:bg-white/[0.08] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/70">{{ icon("x", "h-4 w-4", "1.75") }}</button>
+        </div>
+        <div class="mt-4 flex items-center justify-between gap-3">{{ live_badge() }}<span class="font-mono text-[10px] tabular-nums text-slate-500">{{ ("Updated " ~ activity.updated.strftime('%H:%M:%S UTC')) if activity.updated else 'Waiting for the first event' }}</span></div>
+        <p data-testid="activity-summary" class="mt-3 font-inter text-sm font-medium leading-5 text-slate-100">{{ activity.summary }}</p>
+        {% if incident is defined and incident.status == "open" %}<p class="mt-2 font-inter text-xs leading-5 text-slate-500">F1 confirms recovery only after all alerts stay healthy for 60 seconds. Initial analysis may run while the incident is still active.</p>{% endif %}
+      </header>
+      <div class="act-scroll min-h-0 flex-1 overflow-y-auto px-5 pb-8 pt-4">
+        {{ activity_body() }}
       </div>
-      {% endfor %}
     </div>
-    <p class="mt-3 text-xs text-slate-500">Incident-specific status events are shown here. Provider output and raw container logs are not displayed.</p>
-  </details>
-</section>
-{% if activity_drawer | default(false) %}
+  </section>
 </div>
 <script>
   (() => {
     const toggle = document.getElementById("activity-drawer-toggle");
     const drawer = document.getElementById("activity-drawer");
+    const scrim = document.getElementById("activity-scrim");
     const close = document.getElementById("activity-drawer-close");
+    // The sidebar is sticky, which makes it a stacking context: left inside it, the drawer would sit under the fixed
+    // site header and section bar. Moved to <body>, its z-50 is measured against the whole page.
+    document.body.append(scrim, drawer);
+    // GSAP: the drawer slides in from the right (expo out) as the scrim fades, then the first rows rise in a quick
+    // stagger; closing slides it back out. Without GSAP or under reduced motion it simply shows and hides.
+    const motion = () => window.gsap && matchMedia("(prefers-reduced-motion: no-preference)").matches;
+    const rows = () => [...drawer.querySelectorAll(".act-feed > li")].slice(0, 12);
+    const head = () => [...drawer.querySelectorAll(".act-head > :not([aria-hidden])")];
+    const nodes = () => rows().map((r) => r.querySelector(".act-node")).filter(Boolean);
+    let tl = null;
     const setOpen = (open) => {
-      drawer.hidden = !open;
       toggle.setAttribute("aria-expanded", String(open));
-      (open ? close : toggle).focus();
+      if (tl) { tl.kill(); tl = null; }
+      if (window.gsap) gsap.killTweensOf([drawer, scrim, ...rows(), ...head(), ...nodes()]);
+      if (open) {
+        drawer.hidden = false; scrim.hidden = false;
+        if (motion()) {
+          // One timeline: the sheet slides in (expo out) over the fading scrim; the header settles a beat later; the
+          // events rise in a quick stagger, each node popping onto the rail as its row arrives.
+          tl = gsap.timeline({ defaults: { ease: "power3.out" } })
+            .fromTo(scrim, { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power2.out" }, 0)
+            .fromTo(drawer, { xPercent: 100 }, { xPercent: 0, duration: 0.6, ease: "expo.out", clearProps: "transform" }, 0)
+            .fromTo(head(), { y: 6, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4, stagger: 0.05, clearProps: "transform,opacity" }, 0.12)
+            .fromTo(rows(), { y: 10, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, stagger: 0.035, clearProps: "transform,opacity" }, 0.18)
+            .fromTo(nodes(), { scale: 0.3 }, { scale: 1, duration: 0.5, ease: "back.out(2.2)", stagger: 0.035, clearProps: "transform" }, 0.22);
+        }
+        close.focus();
+      } else {
+        const done = () => { drawer.hidden = true; scrim.hidden = true; if (window.gsap) gsap.set([drawer, scrim], { clearProps: "transform,opacity" }); };
+        if (motion()) {
+          gsap.to(scrim, { opacity: 0, duration: 0.25, ease: "power2.in" });
+          gsap.to(drawer, { xPercent: 100, duration: 0.32, ease: "power3.in", onComplete: done });
+        } else done();
+        toggle.focus();
+      }
     };
     toggle.addEventListener("click", () => setOpen(true));
     close.addEventListener("click", () => setOpen(false));
+    scrim.addEventListener("click", () => setOpen(false));
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && !drawer.hidden) setOpen(false);
     });
+  })();
+</script>
+{% else %}
+<section data-testid="live-activity" class="slab mb-7 rounded-xl" aria-label="Incident activity">
+  <header class="panel-head panel-rule flex flex-wrap items-center gap-3 px-6 py-4 sm:px-8">
+    <span aria-hidden="true" class="panel-glyph grid h-8 w-8 shrink-0 place-items-center rounded-lg">{{ icon("activity", "h-4 w-4", "1.6") }}</span>
+    <h2 class="font-inter text-[1.0625rem] font-semibold leading-6 tracking-[-0.015em] text-slate-50">Live activity</h2>
+    {{ live_dot() }}
+    <span class="ml-auto flex items-center gap-3">{{ live_badge() }}<span class="font-mono text-[10px] tabular-nums text-slate-500">{{ ("Updated " ~ activity.updated.strftime('%H:%M:%S UTC')) if activity.updated else 'Waiting for the first event' }}</span></span>
+  </header>
+  <div class="px-6 pb-6 pt-5 sm:px-8 sm:pb-8">
+    <p data-testid="activity-summary" class="font-inter text-[15px] font-medium leading-6 text-slate-100">{{ activity.summary }}</p>
+    {% if incident is defined and incident.status == "open" %}<p class="mt-1 font-inter text-xs leading-5 text-slate-500">F1 confirms recovery only after all alerts stay healthy for 60 seconds. Initial analysis may run while the incident is still active.</p>{% endif %}
+    <div class="mt-5 max-w-3xl">{{ activity_body() }}</div>
+  </div>
+</section>
+<script>
+  /* The progress page reloads every 10 seconds, so the feed makes its entrance on the first visit only: the rows rise
+     in a stagger and the nodes pop onto the rail. Reloads, and reduced motion, show it at rest. */
+  (() => {
+    const feed = document.currentScript.previousElementSibling;
+    const nav = performance.getEntriesByType("navigation")[0];
+    if ((nav && nav.type === "reload") || !matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
+    const run = () => {
+      const rows = [...feed.querySelectorAll(".act-feed > li")].slice(0, 12);
+      gsap.timeline({ defaults: { ease: "power3.out" } })
+        .fromTo(rows, { y: 10, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, stagger: 0.04, clearProps: "transform,opacity" }, 0)
+        .fromTo(rows.map((r) => r.querySelector(".act-node")).filter(Boolean), { scale: 0.3 }, { scale: 1, duration: 0.5, ease: "back.out(2.2)", stagger: 0.04, clearProps: "transform" }, 0.05);
+    };
+    const wait = (t0) => window.gsap ? run() : (performance.now() - t0 < 1500 ? requestAnimationFrame(() => wait(t0)) : null);
+    wait(performance.now());
   })();
 </script>
 {% endif %}

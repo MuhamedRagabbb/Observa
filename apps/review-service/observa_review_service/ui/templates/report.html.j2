@@ -1,230 +1,94 @@
 {% extends "base.html.j2" %}
-{% from "_macros.html.j2" import status_pill, signal_badge, claim_kind, evidence_chip, card, icon %}
+{% from "_macros.html.j2" import status_pill, signal_badge, collection_state, signal_state, claim_kind, evidence_chip, card, icon, panel_head, action_badge, validation_badge, version_pill, copy_value %}
 {% block title %}{{ content.overview.incident_id }} · v{{ this.version }} · OBSERVA{% endblock %}
 {% block content %}
 {% set o = content.overview %}
 
 {# ---- Masthead ------------------------------------------------------------ #}
-{# One wide glass masthead holds everything that names the report, so no headline sits bare on the lit silhouette.
-   On large screens it starts below the silhouette's head, leaving the head and monitors clear above it.
-   Metadata is one quiet monochrome line, not a row of chips. #}
-<section class="relative mb-6 rounded-2xl border border-white/[0.09] bg-slate-950/55 bg-gradient-to-b from-white/[0.07] via-white/[0.02] to-transparent px-6 py-6 shadow-[inset_0_1px_0_rgb(255_255_255/0.09),0_18px_40px_-24px_rgb(0_0_0/0.9)] backdrop-blur-2xl backdrop-saturate-150 sm:px-9 sm:py-8 lg:mt-[17vh]">
-  <nav class="flex min-w-0 items-center gap-2 font-mono text-[11px] text-slate-500" aria-label="Breadcrumb">
-    <a href="/ui" class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-sans text-xs text-slate-300 transition-colors duration-150 hover:text-white focus:outline-none focus-visible:underline">{{ icon("arrow-left", "h-3.5 w-3.5") }}Reports</a>
-    <span aria-hidden="true" class="text-slate-700">/</span>
-    <span class="truncate">{{ o.incident_id }}</span>
-    <span aria-hidden="true" class="hidden text-slate-700 sm:inline">/</span>
-    <span class="hidden truncate text-slate-600 sm:inline">{{ this.report_id }}</span>
-  </nav>
-
-  <div class="mt-5 flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between lg:gap-10">
-    <h1 class="min-w-0 max-w-[46ch] font-serif text-[2rem] font-semibold leading-[1.1] tracking-[-0.015em] text-slate-50 [text-wrap:balance] sm:text-[2.5rem]">{{ o.title }}</h1>
-    <div class="flex shrink-0 items-center gap-2 lg:pt-2">
-      <span class="rounded-full border border-sky-300/25 bg-sky-300/10 px-2.5 py-1 text-xs font-semibold text-sky-100">Final report</span>
-      <span data-testid="version-label" class="rounded-full border border-white/15 bg-white/[0.05] px-2.5 py-1 font-mono text-xs font-semibold text-slate-100">v{{ this.version }}</span>
-      {{ status_pill(this.review_status) }}
-    </div>
+{# One glass masthead on the page's technical canvas: a faint dot grid, the ice-blue ambient light of the panels
+   (.ambient, base.html.j2) rising behind the title from the top left, a 1px top highlight, and the panel header's
+   lit rule along the foot (.panel-rule), whose segment draws out on hover like the panels below.
+   Two rows on one left edge: the way back to Reports with the review badge at its right end, then the title
+   alone. Everything else that names the report (version, draft notice) stays for
+   screen readers only. On large screens the masthead starts below the silhouette's head, leaving it clear above. #}
+{# The review badge: one quiet neutral badge for every state (dark glass, a hairline border, mono caps), its label
+   doing the work. A still 6px dot with no glow is the only colour cue: slate while a person still has to act,
+   muted emerald once approved, muted rose on failure. #}
+{% set badges = {
+  "pending_review": ("Pending review", "bg-slate-400"),
+  "approved": ("Approved", "bg-emerald-400/80"),
+  "changes_requested": ("Changes requested", "bg-slate-400"),
+  "failed": ("Failed", "bg-rose-400/80"),
+} %}
+{% set badge_label, dot_cls = badges.get(this.review_status, (this.review_status, "bg-slate-400")) %}
+<section class="panel ambient relative mb-4 rounded-xl border border-white/[0.07] bg-[#17181C] bg-[radial-gradient(#ffffff08_1px,transparent_1px)] bg-[size:16px_16px] px-6 pb-8 pt-6 shadow-2xl shadow-black/50 sm:px-10 sm:pb-10 sm:pt-7 lg:mt-[17vh]" style="--amb: 56 189 248; --amb-x: 24%; --amb-y: -170px; --amb-w: 860px; --amb-a: 0.26; --hair-l: 4%; --hair-r: 40%">
+  <span aria-hidden="true" class="ambient-light"><span class="ambient-core"></span></span>
+  <span aria-hidden="true" class="pointer-events-none absolute inset-x-0 top-0 h-px rounded-t-xl bg-gradient-to-r from-white/[0.04] via-white/[0.14] to-white/[0.04]"></span>
+  <span aria-hidden="true" class="ambient-hair"></span>
+  <div class="flex min-h-7 items-center justify-between gap-4">
+    <nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-2 text-[13px]">
+      <a href="/ui" class="press -ml-1 inline-flex shrink-0 items-center gap-1.5 rounded-md px-1 py-1 font-medium text-slate-400 transition-colors duration-150 hover:text-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40">{{ icon("arrow-left", "h-3.5 w-3.5") }}Reports</a>
+    </nav>
+    <span data-testid="status-pill" class="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md border border-white/10 bg-white/5 px-2.5 py-1.5 font-mono text-[10px] font-medium uppercase leading-none tracking-widest text-slate-300 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] backdrop-blur-sm"><span aria-hidden="true" class="h-1.5 w-1.5 shrink-0 rounded-full {{ dot_cls }}"></span>{{ badge_label }}</span>
   </div>
-
-  {% set sev_p = {"critical": "P1", "high": "P2", "medium": "P3", "low": "P4"} %}
-  <dl class="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-400">
-    <div class="inline-flex items-center gap-2"><dt class="sr-only">Time</dt>{{ icon("calendar", "h-3.5 w-3.5 text-slate-500") }}<dd class="font-mono text-slate-300">{{ o.start_time | ts }}<span class="mx-1.5 text-slate-600" aria-hidden="true">→</span><span class="sr-only">to</span>{% if o.end_time %}{{ o.end_time | ts }}{% else %}<span class="text-slate-200">ongoing</span>{% endif %}</dd></div>
-    {% if o.severity %}
-    <div class="inline-flex items-center gap-2"><dt class="sr-only">Severity</dt>{{ icon("chart", "h-3.5 w-3.5 text-slate-500") }}<dd><span class="font-semibold text-slate-200">{{ sev_p.get(o.severity, o.severity | upper) }}</span> <span class="text-slate-500">· {{ o.severity }}</span></dd></div>
-    {% endif %}
-    {% if o.affected_services %}
-    <div class="inline-flex min-w-0 items-center gap-2"><dt class="sr-only">Affected services</dt>{{ icon("server", "h-3.5 w-3.5 text-slate-500") }}<dd class="font-mono text-slate-300">{{ o.affected_services | join(", ") }}</dd></div>
-    {% endif %}
-  </dl>
-
-  {# The draft notice only belongs to a version still waiting for its decision: once a reviewer approved it or
-     asked for changes, the cycle banner below says where it stands, and two contradicting banners would confuse. #}
+  <h1 class="mt-5 max-w-[46ch] font-inter text-[1.625rem] font-bold leading-[1.2] tracking-[-0.022em] text-white [text-wrap:balance] sm:text-[2rem]">{{ o.title }}</h1>
+  <span aria-hidden="true" class="panel-rule pointer-events-none absolute inset-x-4 bottom-0 h-px"></span>
+  <p class="sr-only">Version <span data-testid="version-label">v{{ this.version }}</span></p>
+  {# The status pill carries the draft state visually; the full notice stays for screen readers, and only while
+     the version still waits for its decision (the cycle banner covers approved and changes-requested). #}
   {% if this.review_status not in ("approved", "changes_requested") %}
-  <div data-testid="draft-banner" class="mt-6 flex items-start gap-3 rounded-xl border border-sky-300/20 bg-black/40 px-4 py-2.5 text-[13px] leading-6 text-slate-300">
-    {{ icon("info", "mt-1 h-4 w-4 text-sky-300", "1.75") }}
-    <span>{{ content.draft_notice }}</span>
-  </div>
+  <p data-testid="draft-banner" class="sr-only">{{ content.draft_notice }}</p>
   {% endif %}
 </section>
-{% if initial_available %}<a data-testid="initial-report-link" href="/ui/incidents/{{ o.incident_id }}/initial" class="mb-5 inline-block text-sm font-medium text-sky-200 hover:text-white">View initial report →</a>{% endif %}
+{# The way back to the preliminary report: a quiet glass button whose arrow steps right on hover. #}
+{% if initial_available %}
+<div class="mb-4 flex">
+  <a data-testid="initial-report-link" href="/ui/incidents/{{ o.incident_id }}/initial" class="press group inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-slate-300 shadow-[inset_0_1px_0_rgb(255_255_255/0.05)] transition-colors duration-150 hover:border-white/20 hover:bg-white/[0.08] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40">View initial report{{ icon("arrow-right", "h-4 w-4 transition-transform duration-200 ease-out group-hover:translate-x-1 motion-reduce:transition-none", "1.75") }}</a>
+</div>
+{% endif %}
 {% set review_done = this.review_status == "approved" %}
 {% include "_cycle_banner.html.j2" %}
 {% if revision_progress and revision_progress.refresh %}<script>setTimeout(() => window.location.reload(), 15000);</script>{% endif %}
+{# While a requested re-investigation runs, the panels it will rewrite are active (.scanning: border light and glow). #}
+{% set ai_scan = "scanning" if revision_progress and revision_progress.refresh and revision_progress.completed >= 2 else "" %}
+{% include "_pipeline.html.j2" %}
 
-<nav aria-label="Report sections" class="mb-6 flex flex-wrap gap-2 rounded-xl border border-white/10 bg-slate-950/50 p-3 text-xs backdrop-blur-xl">
-  <span class="px-2 py-1.5 font-semibold text-slate-400">Jump to</span>
-  {% for label, target in [('Summary', 'summary'), ('Snapshot', 'snapshot'), ('Cause', 'root-cause'), ('Findings', 'findings'), ('Recommendations', 'recommendations'), ('Limitations', 'gaps'), ('Review', 'review')] %}
-  <a href="#{{ target }}" class="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5 font-medium text-slate-200 transition hover:border-sky-300/40 hover:text-white">{{ label }}</a>
-  {% endfor %}
-</nav>
+{# Section index, after Flow Tab Bar: a floating glass pill pinned under the site header. The tab for the section in
+   view is marked current (aria-current="location") and a lit bead slides behind it: it stretches in flight and
+   settles with a few pixels of overshoot and a small squash. Without GSAP a CSS ease-out moves it; under reduced
+   motion it snaps. On narrow screens the tabs scroll sideways rather than wrapping. #}
+{# Review jumps to the sidebar's Review panel (decision history and memory sync); the decision dock itself is
+   always pinned at the foot of the content column. #}
+{% set jump_targets = [('Summary', 'summary'), ('Snapshot', 'snapshot'), ('Cause', 'root-cause'), ('Findings', 'findings'), ('Recommendations', 'recommendations'), ('Limitations', 'gaps'), ('Review', 'review-card')] %}
+{% include "_report_nav.html.j2" %}
 
-<div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_23rem]">
-  <div class="min-w-0 space-y-8">
+<div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_23rem]">
+  <div class="min-w-0 space-y-6">
 
-    {% call card("Executive summary", "summary", None, "document", "sky") %}
-    {# Reading text: 16.5px, 1.75 line height, a 68ch measure, slate-100 on the dark glass (well above 7:1). #}
-    <div class="prose prose-invert [&>:first-child]:mt-0 [&>:last-child]:mb-0 max-w-[68ch] prose-p:text-[16.5px] prose-p:leading-[1.75] prose-p:text-slate-100 prose-strong:text-white">{{ content.executive_summary | md }}</div>
-    {% endcall %}
+    {% include "_report_summary.html.j2" %}
 
-    {% call card("Incident snapshot", "snapshot", "Recorded facts", "chart", "sky") %}
-    <div class="grid gap-3 sm:grid-cols-3">
-      <div class="rounded-xl border border-white/10 bg-black/20 p-4">
-        <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">Duration</p>
-        <p data-testid="recorded-duration" class="mt-2 font-mono text-xl font-semibold text-slate-50">{{ highlights.duration or "Ongoing" }}</p>
-        <p class="mt-1 text-xs leading-5 text-slate-400">{{ highlights.incident_state }}</p>
-      </div>
-      <div class="rounded-xl border border-white/10 bg-black/20 p-4">
-        <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">Scope</p>
-        <p class="mt-2 font-mono text-xl font-semibold text-slate-50">{{ o.affected_services | length }} <span class="font-sans text-sm font-normal text-slate-400">services</span></p>
-        <p class="mt-1 break-words text-xs leading-5 text-slate-300">{{ o.affected_services | join(", ") or "None recorded" }}</p>
-      </div>
-      <div class="rounded-xl border border-white/10 bg-black/20 p-4">
-        <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-400">Alerts</p>
-        <p class="mt-2 font-mono text-xl font-semibold text-slate-50">{{ highlights.recorded_alerts }} <span class="font-sans text-sm font-normal text-slate-400">recorded</span></p>
-        <p class="mt-1 text-xs leading-5 text-slate-400">{{ highlights.grouped_alerts }} grouped by F1</p>
-      </div>
-    </div>
+    {% include "_report_snapshot.html.j2" %}
 
-    <div class="mt-6 border-t border-white/[0.08] pt-5">
-      <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 class="font-serif text-lg font-semibold text-slate-100">Cited observations</h3>
-        <a href="#findings" class="text-xs font-medium text-sky-200 hover:text-white focus-visible:underline">All findings →</a>
-      </div>
-      <p class="mt-1 text-xs leading-5 text-slate-400">One recorded observation per signal, when supported evidence is available.</p>
-      <div class="mt-4 grid gap-3 xl:grid-cols-3">
-        {% for signal in highlights.signals %}
-        <div data-testid="signal-highlight" class="min-w-0 rounded-xl border border-white/10 bg-white/[0.025] p-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">{{ signal_badge(signal.name) }}<span class="font-mono text-[11px] text-slate-400">{{ signal.status }}</span></div>
-          {% if signal.finding %}
-          <p class="mt-3 text-[13px] leading-6 text-slate-200">{{ signal.finding.claim }}</p>
-          <div class="mt-3 flex flex-wrap gap-1.5">{% for link in signal.finding.evidence_links if link.evidence_id in signal.evidence_ids %}{% if loop.index <= 2 %}{{ evidence_chip(link) }}{% endif %}{% endfor %}</div>
-          {% else %}
-          <p class="mt-3 text-[13px] leading-6 text-slate-400">No supported observation cited.</p>
-          {% endif %}
-        </div>
-        {% endfor %}
-      </div>
-    </div>
-    {% if highlights.first_action %}
-    <div class="mt-5 flex flex-col gap-2 rounded-xl border border-emerald-300/15 bg-emerald-300/[0.04] px-4 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-5">
-      <div class="min-w-0"><p class="text-[11px] font-semibold uppercase tracking-[0.14em] text-emerald-200">First ranked action · {{ highlights.first_action.action_type }} · {{ highlights.first_action.validation }}</p><p class="mt-1.5 text-[13px] leading-6 text-slate-100">{{ highlights.first_action.action }}</p></div>
-      <a href="#recommendations" class="shrink-0 text-xs font-medium text-emerald-200 hover:text-white focus-visible:underline">Review rationale →</a>
-    </div>
-    {% endif %}
-    {% endcall %}
+    {% include "_report_root_cause.html.j2" %}
 
-    {# ---- Root cause ------------------------------------------------------ #}
-    {% set rc = content.root_cause %}
-    {% call card("Root-cause assessment", "root-cause", None, "target") %}
-    {% if rc.status == "leading" %}
-    <div class="rounded-xl border border-sky-300/15 bg-sky-300/[0.03] p-5 sm:p-6">
-      <div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span class="text-[13px] font-semibold text-sky-100">Probable cause</span>
-        <span class="text-xs text-slate-400">not verified by a human · <span class="font-mono text-slate-500">{{ rc.leading.candidate_id }}</span></span>
-      </div>
-      <div class="prose prose-invert [&>:first-child]:mt-0 [&>:last-child]:mb-0 max-w-[68ch] prose-p:text-[16px] prose-p:leading-[1.7] prose-p:text-slate-100">{{ rc.leading.description | md }}</div>
-      {% if rc.leading.uncertainty %}<p class="mt-3 flex items-start gap-2 text-[13px] leading-6 text-slate-400">{{ icon("info", "mt-1 h-3.5 w-3.5 text-slate-500") }}<span><span class="text-slate-300">Uncertainty:</span> {{ rc.leading.uncertainty }}</span></p>{% endif %}
-      <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-4"><span class="mr-1 text-xs text-slate-500">Evidence</span>{% for l in rc.leading.evidence_links %}{{ evidence_chip(l) }}{% endfor %}</div>
-    </div>
-    {% elif rc.status == "inconclusive" %}
-    <div data-testid="inconclusive-banner" class="flex items-start gap-3 rounded-xl border border-slate-500/40 bg-white/[0.03] p-5 text-sm text-slate-200">
-      {{ icon("info", "mt-0.5 h-4 w-4 text-sky-300", "1.75") }}
-      <div>
-        <p class="font-semibold text-slate-50">Inconclusive: no leading cause</p>
-        <p class="mt-1 leading-6 text-slate-300">Correlation did not establish a cause. Nothing below should be read as a diagnosis.</p>
-      </div>
-    </div>
-    {% else %}
-    <div class="rounded-xl border border-white/10 bg-white/[0.03] p-5 text-sm text-slate-300">No root-cause assessment is available. See Limitations.</div>
-    {% endif %}
-    {% for alt in rc.alternatives %}
-    <div class="mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-5 transition-colors duration-200 hover:border-white/20">
-      <div class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1"><span class="text-[13px] font-semibold text-slate-200">Alternative hypothesis</span><span class="font-mono text-[11px] text-slate-500">{{ alt.candidate_id }}</span></div>
-      <div class="prose prose-invert [&>:first-child]:mt-0 [&>:last-child]:mb-0 max-w-[68ch] prose-p:text-[15.5px] prose-p:leading-[1.7] prose-p:text-slate-200">{{ alt.description | md }}</div>
-      {% if alt.uncertainty %}<p class="mt-2 flex items-start gap-2 text-[13px] leading-6 text-slate-400">{{ icon("info", "mt-1 h-3.5 w-3.5 text-slate-500") }}<span><span class="text-slate-300">Uncertainty:</span> {{ alt.uncertainty }}</span></p>{% endif %}
-      <div class="mt-3 flex flex-wrap gap-2">{% for l in alt.evidence_links %}{{ evidence_chip(l) }}{% endfor %}</div>
-    </div>
-    {% endfor %}
-    {% endcall %}
+    {% include "_report_findings.html.j2" %}
 
-    {# ---- Findings by signal ---------------------------------------------- #}
-    {% call card("Multi-signal findings", "findings", None, "chart", "violet") %}
-    <div class="space-y-7">
-      {% for signal in ["logs", "metrics", "traces"] %}
-      {% set section = content.findings[signal] %}
-      <div>
-        <div class="mb-3 flex items-center gap-2.5">{{ signal_badge(signal) }}<span class="text-xs text-slate-400">{{ section.status }} · {{ section.findings | length }} finding{{ "" if section.findings | length == 1 else "s" }}</span></div>
-        {% if not section.findings %}
-        <p class="rounded-xl border border-dashed border-white/15 px-4 py-3 text-sm text-slate-400">{{ "No findings were supplied by F2." if section.status == "unavailable" else "No findings." }}</p>
-        {% endif %}
-        <ul class="space-y-3">
-          {% for f in section.findings %}
-          <li class="rounded-xl border border-slate-800/70 bg-white/[0.03] p-4 transition-colors duration-200 hover:border-white/20 hover:bg-white/[0.05]">
-            <div class="mb-2 flex flex-wrap items-center gap-2">{{ claim_kind(f.claim_kind) }}<span class="font-mono text-[11px] text-slate-400">{{ f.service }}</span></div>
-            <div class="prose prose-invert [&>:first-child]:mt-0 [&>:last-child]:mb-0 max-w-[68ch] prose-p:text-[15px] prose-p:leading-[1.7] prose-p:text-slate-100">{{ f.claim | md }}</div>
-            {% if f.uncertainty %}<p class="mt-1.5 text-xs leading-5 text-slate-400">Uncertainty: {{ f.uncertainty }}</p>{% endif %}
-            <div class="mt-3 flex flex-wrap gap-2">{% for l in f.evidence_links %}{{ evidence_chip(l) }}{% endfor %}</div>
-          </li>
-          {% endfor %}
-        </ul>
-      </div>
-      {% endfor %}
-    </div>
-    {% endcall %}
-
-    {# ---- Recommendations ------------------------------------------------- #}
-    {% set recs = content.recommendations %}
-    {% call card("Recommendations", "recommendations", None, "wrench", "emerald") %}
-    {% if recs.status == "unavailable" %}
-    <p class="text-sm text-slate-400">Recommendations are unavailable for this version.</p>
-    {% elif recs.status == "no_validated_remediation" %}
-    <p class="mb-4 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-slate-300">No validated remediation is proposed.</p>
-    {% endif %}
-    <ol class="space-y-3">
-      {% for r in recs.ranked + recs.other_options %}
-      {% set v = {"supported": "bg-emerald-500/10 text-emerald-300 ring-emerald-500/30", "conditional": "bg-sky-300/[0.06] text-sky-100 ring-sky-300/25", "unsupported": "bg-rose-500/10 text-rose-300 ring-rose-500/30"}[r.validation] %}
-      <li class="flex gap-4 rounded-xl border border-slate-800/70 bg-white/[0.03] p-4 transition-colors duration-200 hover:border-white/20 hover:bg-white/[0.05]">
-        <span class="grid h-8 w-8 shrink-0 place-items-center rounded-lg font-mono text-xs font-semibold {{ 'bg-sky-500/15 text-sky-200 ring-1 ring-inset ring-sky-400/40 shadow-[0_0_12px_-2px_rgb(56_189_248/0.5)]' if r.rank == 1 else 'bg-white/[0.06] text-slate-300 ring-1 ring-inset ring-white/10' }}">{{ r.rank or "·" }}</span>
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="text-[15px] font-medium leading-6 text-slate-50">{{ r.action }}</span>
-            <span class="rounded-full px-2 py-0.5 text-[11px] font-medium text-slate-300 ring-1 ring-inset ring-white/15">{{ r.action_type }}</span>
-            <span class="rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset {{ v }}">{{ r.validation }}</span>
-          </div>
-          <p class="mt-1.5 text-[14.5px] leading-[1.7] text-slate-300">{{ r.rationale }}</p>
-          {% if r.risk_or_caveat %}<p class="mt-1.5 flex items-start gap-2 text-[13px] leading-6 text-slate-400">{{ icon("info", "mt-1 h-3.5 w-3.5 text-slate-500") }}<span><span class="text-slate-300">Caveat:</span> {{ r.risk_or_caveat }}</span></p>{% endif %}
-        </div>
-      </li>
-      {% endfor %}
-    </ol>
-    {% endcall %}
+    {% include "_report_recommendations.html.j2" %}
 
     {% include "_evidence.html.j2" %}
 
-    {% call card("Missing evidence & limitations", "gaps", None, "alert-circle", "rose") %}
-    {% if not content.missing_evidence and not content.limitations %}
-    <p class="text-sm text-slate-400">None reported.</p>
-    {% endif %}
-    <ul class="space-y-3 text-sm">
-      {% for m in content.missing_evidence %}
-      <li class="rounded-xl border border-dashed border-white/15 bg-white/[0.02] px-4 py-3 text-slate-200"><span class="font-mono text-[11px] text-slate-400">{{ m.source }} · {{ m.requested_from }} · {{ m.status }}</span><br><span class="leading-6">{{ m.required }}: <span class="text-slate-400">{{ m.reason }}</span></span></li>
-      {% endfor %}
-      {% for line in content.limitations %}
-      <li class="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 leading-6 text-slate-300">{{ line }}</li>
-      {% endfor %}
-    </ul>
-    {% endcall %}
+    {% include "_report_gaps.html.j2" %}
 
     {# Sticky here, on a direct child of the tall content column: the decision bar follows the reader to the
        bottom of the column (sticky on an element inside a wrapper of its own height never moves). #}
-    <div id="review" class="{{ 'sticky bottom-0 z-20' if can_review else '' }}">
+    <div id="decision" class="{{ 'sticky bottom-0 z-20' if can_review else '' }}">
     {% if can_review %}{% include "_actions.html.j2" %}
     {% elif decision_error %}
-    <div class="mt-8 rounded-2xl border border-rose-500/40 bg-black/50 p-5 backdrop-blur-xl">
+    <div class="mt-8 rounded-xl border border-rose-500/40 bg-black/50 p-5 backdrop-blur-xl">
       <p data-testid="decision-error" role="alert" class="text-sm text-rose-100">{{ decision_error }}</p>
       {% if feedback_value %}
       <label for="unsent-feedback" class="mt-3 block text-xs text-slate-400">Your feedback was not sent. Copy it before leaving this page:</label>
-      <textarea id="unsent-feedback" data-testid="unsent-feedback" readonly rows="3" class="mt-1 w-full rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm text-slate-200">{{ feedback_value }}</textarea>
+      <textarea id="unsent-feedback" data-testid="unsent-feedback" readonly rows="3" class="mt-1 w-full rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-sm text-slate-200">{{ feedback_value }}</textarea>
       {% endif %}
     </div>
     {% endif %}
@@ -233,43 +97,52 @@
 
   {# ---- Sidebar: one floating glass panel, sections divided by hairlines ----
      Same glass recipe as the content panels, one step darker, so it reads as a separate rail of the same material. #}
-  <div data-testid="progress-sidebar" class="self-start lg:sticky lg:top-28">
-  {% set progress_rail = true %}{% include "_progress.html.j2" %}
+  {# Sticky at 7rem only while it fits: a rail taller than the window gets a negative top (script below), so it
+     scrolls with the page until its foot is in view and then pins, and no panel is out of reach. #}
+  <div data-testid="progress-sidebar" data-sticky-rail class="self-start lg:sticky lg:top-28">
+  {% include "_evidence_overview.html.j2" %}
   {% set activity_drawer = true %}{% include "_activity.html.j2" %}
-  <aside class="divide-y divide-white/[0.07] rounded-2xl border border-white/[0.09] bg-slate-950/65 bg-gradient-to-b from-white/[0.06] via-white/[0.015] to-transparent shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_18px_40px_-24px_rgb(0_0_0/0.9)] backdrop-blur-2xl backdrop-saturate-150">
-    {% call card("Versions", "version-history", (history | length) ~ " total", "versions", "sky", "section") %}
-    <ol class="space-y-2.5">
+  <aside class="slab divide-y divide-white/[0.07] rounded-xl">
+    {% call card("Versions", "version-history", (history | length) ~ " total", variant="section") %}
+    {# Glass rows. The version being viewed is lit: a brighter face, a sky rim and a soft glow; the others are
+       quiet until hovered, when an arrow slides in. Two lines, so "Changes requested" never meets the timestamp. #}
+    <ol class="space-y-1.5">
       {% for v in history | reverse %}
       {% set current = v.version == this.version %}
       <li>
-        {# Two rows, so a wide pill such as "Changes requested" never runs over the timestamp. #}
-        <a href="/ui/reports/{{ v.report_id }}/v/{{ v.version }}" {% if current %}aria-current="page" {% endif %}class="block rounded-xl border px-4 py-3 transition duration-200 ease-out {{ 'border-sky-400/50 bg-sky-400/[0.07] shadow-[0_0_18px_-6px_rgb(56_189_248/0.55)]' if current else 'border-white/10 hover:border-white/25 hover:bg-white/[0.04]' }}">
-          <span class="flex items-center justify-between gap-2">
-            <span class="font-mono text-sm font-semibold {{ 'text-sky-200' if current else 'text-slate-100' }}">v{{ v.version }}</span>
-            {{ status_pill(v.review_status, "history-pill") }}
+        <a href="/ui/reports/{{ v.report_id }}/v/{{ v.version }}" {% if current %}aria-current="page" {% endif %}class="version-row group press relative block rounded-lg border px-3.5 py-2.5 transition-[background-color,border-color,box-shadow] duration-200 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-white/50 {{ 'border-sky-200/20 bg-white/[0.05] shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_0_18px_-8px_rgb(186_230_253/0.32),0_8px_20px_-14px_rgb(0_0_0/0.9)]' if current else 'border-transparent hover:border-white/10 hover:bg-white/[0.03]' }}">
+          <span class="flex items-center justify-between gap-3">
+            <span class="flex items-baseline gap-2">
+              <span class="font-inter text-sm font-semibold leading-5 tabular-nums tracking-[-0.01em] {{ 'text-white' if current else 'text-slate-300 group-hover:text-slate-100' }}">v{{ v.version }}</span>
+              {% if current %}<span class="font-inter text-[11px] font-medium leading-5 text-sky-200/60">Viewing</span>{% endif %}
+            </span>
+            {{ version_pill(v.review_status) }}
           </span>
-          <span class="mt-1.5 block truncate font-mono text-[11px] text-slate-400" title="{{ v.created_at | ts }}">{{ v.created_at | ts_short }}</span>
+          <span class="mt-0.5 flex items-center justify-between gap-2">
+            <span class="truncate font-mono text-[11px] leading-4 tabular-nums text-slate-500" title="{{ v.created_at | ts }}">{{ v.created_at | ts_short }}</span>
+            {% if not current %}<span aria-hidden="true" class="-translate-x-1 text-slate-500 opacity-0 transition duration-200 ease-out group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100">{{ icon("arrow-right", "h-3.5 w-3.5") }}</span>{% endif %}
+          </span>
         </a>
       </li>
       {% endfor %}
     </ol>
     {% endcall %}
-    {% call card("Review", "review-card", None, "review", "emerald", "section") %}
+    {% call card("Review", "review-card", variant="section") %}
     {% if cycle %}
-    <p class="mb-4 flex flex-wrap items-center gap-x-1.5 text-xs text-slate-400">{% if is_current and review %}Review round {{ review.cycles_used }} of {{ review.max_review_cycles }}{% else %}Review for v{{ this.version }}{% endif %} · <span data-testid="cycle-state" class="rounded-full bg-white/[0.08] px-2 py-0.5 font-mono text-slate-100">{{ cycle.state | replace("_", " ") }}</span></p>
+    <p class="mb-4 flex flex-wrap items-center gap-x-1.5 text-xs text-slate-400">{% if is_current and review %}Review round {{ review.cycles_used }} of {{ review.max_review_cycles }}{% else %}Review for v{{ this.version }}{% endif %} · {{ version_pill(cycle.state, "cycle-state") }}</p>
     {% endif %}
     {% if decisions %}
     <ol data-testid="decision-history" class="space-y-3">
       {% for d in decisions | reverse %}
-      <li class="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3.5">
+      <li class="recess rounded-lg px-4 py-3.5">
         <span class="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium {{ 'text-emerald-300' if d.decision == 'approve' else 'text-violet-300' }}">{{ icon("check" if d.decision == "approve" else "pencil", "h-4 w-4", "2") }}{{ "Approved" if d.decision == "approve" else "Changes requested" }}</span>
         <p class="mt-1.5 text-xs text-slate-400">by <span class="font-mono text-slate-200">{{ d.reviewer_id }}</span> · v{{ d.version }}</p>
         <p class="mt-0.5 truncate font-mono text-[11px] text-slate-500" title="{{ d.decided_at | ts }}">{{ d.decided_at | ts_short }}</p>
-        {% if d.feedback %}<p class="mt-2.5 whitespace-pre-line rounded-lg bg-white/[0.04] px-3 py-2 text-xs leading-5 text-slate-100 ring-1 ring-inset ring-white/10">{{ d.feedback }}</p>{% endif %}
+        {% if d.feedback %}<p class="mt-2.5 whitespace-pre-line rounded-md bg-white/[0.04] px-3 py-2 text-xs leading-5 text-slate-100 ring-1 ring-inset ring-white/10">{{ d.feedback }}</p>{% endif %}
         {% set intent = intents.get(d.decision_id) %}
         {% if intent %}
-        <div data-testid="feedback-intent" data-status="{{ intent.agent_status }}" class="mt-2.5 rounded-lg bg-black/30 px-3 py-2 text-xs ring-1 ring-inset ring-white/10">
-          <p class="text-slate-400">Interpreted ({{ intent.interpreter }}, {{ intent.agent_status }})</p>
+        <div data-testid="feedback-intent" data-status="{{ intent.agent_status }}" class="mt-2.5 rounded-md bg-black/30 px-3 py-2 text-xs ring-1 ring-inset ring-white/10">
+          <p class="flex items-center justify-between gap-2 text-slate-400"><span>Interpreted feedback</span><span class="font-mono text-[10.5px] uppercase tracking-wider text-slate-500" title="Interpreter: {{ intent.interpreter }}">{{ intent.agent_status | replace("_", " ") }}</span></p>
           {% if intent.summary_of_human_intent %}<p class="mt-1 leading-5 text-slate-200">{{ intent.summary_of_human_intent }}</p>{% endif %}
           {% for c in intent.requested_changes %}
           <p class="mt-1 font-mono text-[11px] text-slate-400"><span class="inline-flex flex-wrap items-center gap-1">{{ c.action | replace("_", " ") }}{{ icon("arrow-right", "h-3 w-3 text-slate-500") }}{{ c.target }}</span></p>
@@ -282,7 +155,7 @@
         {% set sync = d.memory_sync_status %}
         <div class="mt-3 flex items-center justify-between border-t border-white/10 pt-3 text-xs">
           <span class="text-slate-400">Memory sync</span>
-          <span data-testid="memory-sync" data-status="{{ sync }}" class="rounded-full px-2.5 py-0.5 ring-1 ring-inset {{ {'stored': 'bg-emerald-500/10 text-emerald-300 ring-emerald-500/40', 'pending': 'bg-sky-500/10 text-sky-300 ring-sky-500/40', 'failed': 'bg-rose-500/10 text-rose-300 ring-rose-500/40'}.get(sync, 'text-slate-300 ring-white/20') }}">{{ sync | replace("_", " ") }}</span>
+          <span data-testid="memory-sync" data-status="{{ sync }}" class="rounded-md border border-white/10 bg-black/30 px-2 py-0.5 font-mono text-[11px] {{ {'stored': 'text-emerald-300', 'pending': 'text-sky-200', 'failed': 'text-rose-300'}.get(sync, 'text-slate-300') }}">{{ sync | replace("_", " ") }}</span>
         </div>
         {% endif %}
       </li>
@@ -292,20 +165,66 @@
     <p class="text-sm text-slate-300">No review decisions yet.</p>
     <div class="mt-4 flex items-center justify-between border-t border-white/10 pt-4 text-xs">
       <span class="text-slate-400">Memory sync</span>
-      <span data-testid="memory-sync" data-status="not_requested" class="rounded-full px-2.5 py-0.5 text-slate-300 ring-1 ring-inset ring-white/20">not requested</span>
+      <span data-testid="memory-sync" data-status="not_requested" class="rounded-md border border-white/10 bg-black/30 px-2 py-0.5 font-mono text-[11px] text-slate-400">not requested</span>
     </div>
     {% endif %}
     {% endcall %}
     {% include "_timeline.html.j2" %}
-    {% call card("Content", None, None, "database", "slate", "section") %}
-    <dl class="space-y-3 text-xs">
-      <div><dt class="text-slate-400">Digest</dt><dd class="mt-1 break-all font-mono text-slate-200">{{ record.content_ref }}</dd></div>
-      <div><dt class="text-slate-400">F2 run</dt><dd class="mt-1 break-all font-mono text-slate-200">{{ record.source_investigation_run_id }}</dd></div>
-      <div><dt class="text-slate-400">F3 run</dt><dd class="mt-1 break-all font-mono text-slate-200">{{ record.source_correlation_run_id or "—" }}</dd></div>
+    {% call card("Content", variant="section") %}
+    {# Key-value rows: label left, value right. The digest is cut in the middle (algorithm, head … tail) so it
+       can still be checked by eye; the title and the copy button carry the whole value. #}
+    {% set ref = record.content_ref or "" %}
+    {% set algo, _, hexd = ref.partition(":") if ":" in ref else ("", "", ref) %}
+    {% set digest_short = (algo ~ ":" if algo else "") ~ (hexd[:10] ~ "…" ~ hexd[-6:] if hexd | length > 20 else hexd) %}
+    <dl class="-my-1 divide-y divide-white/[0.06] text-xs">
+      <div class="flex min-h-10 items-center justify-between gap-3 py-1.5"><dt class="shrink-0 text-[11px] text-slate-400">Digest</dt><dd class="min-w-0">{{ copy_value(ref, digest_short, "digest", "digest") }}</dd></div>
+      <div class="flex min-h-10 items-center justify-between gap-3 py-1.5"><dt class="shrink-0 text-[11px] text-slate-400">F2 run</dt><dd class="min-w-0">{{ copy_value(record.source_investigation_run_id, label="F2 run ID") }}</dd></div>
+      <div class="flex min-h-10 items-center justify-between gap-3 py-1.5"><dt class="shrink-0 text-[11px] text-slate-400">F3 run</dt><dd class="min-w-0">{% if record.source_correlation_run_id %}{{ copy_value(record.source_correlation_run_id, label="F3 run ID") }}{% else %}<span class="pr-1 text-slate-500">Not linked</span>{% endif %}</dd></div>
     </dl>
-    <a href="/api/v1/reports/{{ this.report_id }}/versions/{{ this.version }}/report.md" class="mt-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 py-2 text-xs font-medium text-sky-200 transition duration-200 ease-out hover:border-sky-400/50 hover:bg-sky-400/10 hover:text-white">{{ icon("download", "h-4 w-4") }}Download Markdown</a>
+    <a href="/api/v1/reports/{{ this.report_id }}/versions/{{ this.version }}/report.md" download class="download-md group press mt-5 flex h-10 w-full items-center gap-2.5 rounded-lg border border-white/10 bg-white/[0.05] px-3.5 text-[13px] font-medium text-slate-200 shadow-[inset_0_1px_0_rgb(255_255_255/0.07),0_10px_22px_-14px_rgb(0_0_0/0.95)] transition-[background-color,border-color,color] duration-200 ease-out hover:border-white/20 hover:bg-white/[0.08] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-white/50">
+      <span class="text-slate-400 transition-[color,transform] duration-200 ease-out group-hover:translate-y-px group-hover:text-slate-100">{{ icon("download", "h-4 w-4", "1.75") }}</span>
+      Download Markdown
+      <span class="ml-auto font-mono text-[11px] font-normal text-slate-500">report.md</span>
+    </a>
+    <script>
+      /* Copy buttons in the sidebar: copy the full value, show a check for 1.4s, announce it to screen readers. */
+      (() => {
+        const live = document.createElement("span");
+        live.className = "sr-only"; live.setAttribute("aria-live", "polite"); document.body.appendChild(live);
+        const write = (text) => navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(text) : new Promise((ok, fail) => {
+          const t = Object.assign(document.createElement("textarea"), { value: text }); t.style.cssText = "position:fixed;opacity:0";
+          document.body.appendChild(t); t.select(); const done = document.execCommand("copy"); t.remove(); done ? ok() : fail();
+        });
+        document.addEventListener("click", (ev) => {
+          const btn = ev.target.closest("button[data-copy]");
+          if (!btn) return;
+          write(btn.dataset.copy).then(() => {
+            btn.querySelector(".copy-idle").classList.add("hidden");
+            btn.querySelector(".copy-done").classList.remove("hidden");
+            live.textContent = "Copied";
+            clearTimeout(btn._t);
+            btn._t = setTimeout(() => { btn.querySelector(".copy-idle").classList.remove("hidden"); btn.querySelector(".copy-done").classList.add("hidden"); live.textContent = ""; }, 1400);
+          }).catch(() => { live.textContent = "Copy failed"; });
+        });
+      })();
+    </script>
     {% endcall %}
   </aside>
   </div>
 </div>
+<script>
+  /* Tall sticky rail: top = min(7rem, window height - rail height - 1rem). A short rail pins under the header as
+     before; a tall one pins only once its foot reaches the bottom of the window. Re-measured when the rail or the
+     window changes size; below lg the rail is not sticky and the class's top is left alone. */
+  (() => {
+    const rail = document.querySelector("[data-sticky-rail]");
+    if (!rail) return;
+    const wide = matchMedia("(min-width: 1024px)");
+    const fit = () => { rail.style.top = wide.matches ? Math.min(112, innerHeight - rail.offsetHeight - 16) + "px" : ""; };
+    fit();
+    addEventListener("resize", fit);
+    wide.addEventListener("change", fit);
+    if ("ResizeObserver" in window) new ResizeObserver(fit).observe(rail);
+  })();
+</script>
 {% endblock %}

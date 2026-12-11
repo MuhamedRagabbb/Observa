@@ -232,7 +232,8 @@ def _summary(inputs: ReportInputs, root_cause: RootCause, recs: Recommendations)
     else:
         parts.append("No root-cause assessment is available.")
     if recs.status == "ranked":
-        parts.append(f"{len(recs.ranked)} ranked recommendation(s); top: {recs.ranked[0].action}.")
+        # The action is usually a full sentence already; end it with exactly one full stop.
+        parts.append(f"{len(recs.ranked)} ranked recommendation(s); top: {recs.ranked[0].action.strip().rstrip('.')}.")
     elif recs.status == "no_validated_remediation":
         parts.append("No validated remediation is proposed.")
     else:

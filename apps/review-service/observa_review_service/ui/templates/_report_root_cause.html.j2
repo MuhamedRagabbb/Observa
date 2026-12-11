@@ -1,0 +1,51 @@
+{% from "_macros.html.j2" import status_pill, signal_badge, collection_state, signal_state, claim_kind, evidence_chip, card, icon, panel_head, action_badge, validation_badge, version_pill, copy_value %}
+    {# ---- Root cause ------------------------------------------------------ #}
+    {% set rc = content.root_cause %}
+    {% call card("Root-cause assessment", "root-cause", extra=ai_scan) %}
+    {% if rc.status == "leading" %}
+    {#- The probable cause, on the snapshot's glass (rim, body, top light and hairline, in sky): a tag with a target
+        glyph, the caveat and the candidate id; the cause itself as the lead statement; uncertainty; the evidence.
+        F3 writes "<service>: <cause>"; a leading affected service becomes the origin line above the statement. -#}
+    {% set rc_text = rc.leading.description | trim %}
+    {% set rc_head = rc_text.split(":", 1)[0] if ":" in rc_text else "" %}
+    {% set rc_origin = rc_head if rc_head in o.affected_services else "" %}
+    {% if rc_origin %}{% set rc_text = rc_text.split(":", 1)[1] | trim %}{% endif %}
+    <div data-rc class="relative rounded-xl p-px glass-rim shadow-[0_16px_32px_-24px_rgb(0_0_0/0.95)]" style="--sig: 56 189 248">
+      <span aria-hidden="true" class="glass-hot pointer-events-none absolute inset-0 rounded-xl"></span>
+      <div class="glass-body relative overflow-hidden rounded-[11px] p-6 sm:p-7">
+        <span aria-hidden="true" class="glass-glow pointer-events-none absolute inset-x-0 top-0 h-32"></span>
+        <span aria-hidden="true" class="glass-hair pointer-events-none absolute inset-x-10 top-0 h-px"></span>
+        <div class="relative flex flex-wrap items-center gap-x-3 gap-y-2 font-inter">
+          <span class="inline-flex items-center gap-1.5 rounded-md border border-sky-300/20 bg-sky-400/[0.08] px-2 py-1 text-xs font-semibold text-sky-100 shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]">
+            <svg aria-hidden="true" viewBox="0 0 16 16" class="h-3.5 w-3.5 text-sky-300" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="5.25"/><circle cx="8" cy="8" r="1.6" fill="currentColor" stroke="none"/><path d="M8 0.75v2.5M8 12.75v2.5M0.75 8h2.5M12.75 8h2.5"/></svg>
+            Probable cause
+          </span>
+          <span class="text-xs text-slate-400">{{ "Preliminary · not verified by a human" if preliminary else "Not verified by a human" }}</span>
+          <span class="ml-auto min-w-0 truncate font-mono text-[11px] text-slate-400" title="{{ rc.leading.candidate_id }}">{{ rc.leading.candidate_id }}</span>
+        </div>
+        {% if rc_origin %}<p class="relative mt-6 flex items-center gap-2 font-inter text-xs text-slate-400">Origin<span class="font-mono text-[12px] font-medium text-sky-200">{{ rc_origin }}</span></p>{% endif %}
+        <div class="prose prose-invert relative {{ 'mt-2' if rc_origin else 'mt-5' }} max-w-[68ch] font-inter [&>:first-child]:mt-0 [&>:last-child]:mb-0 prose-p:text-base sm:prose-p:text-[17px] prose-p:font-medium prose-p:leading-[1.65] prose-p:tracking-[-0.01em] prose-p:text-slate-50 prose-code:text-sky-100 [overflow-wrap:anywhere]">{{ rc_text | md }}</div>
+        {% if rc.leading.uncertainty %}<p class="relative mt-4 flex max-w-[68ch] items-start gap-2 font-inter text-sm leading-6 text-slate-400">{{ icon("info", "mt-1 h-3.5 w-3.5 shrink-0 text-slate-400") }}<span><span class="text-slate-300">Uncertainty:</span> {{ rc.leading.uncertainty }}</span></p>{% endif %}
+        <div class="relative mt-6 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-4"><span class="mr-1 font-inter text-xs text-slate-400">Evidence</span>{% for l in rc.leading.evidence_links %}{{ evidence_chip(l) }}{% endfor %}</div>
+      </div>
+    </div>
+    {% elif rc.status == "inconclusive" %}
+    <div data-testid="inconclusive-banner" class="flex items-start gap-3 rounded-lg border border-slate-500/40 bg-white/[0.03] p-5 text-sm text-slate-200">
+      {{ icon("info", "mt-0.5 h-4 w-4 text-sky-300", "1.75") }}
+      <div>
+        <p class="font-semibold text-slate-50">Inconclusive: no leading cause</p>
+        <p class="mt-1 leading-6 text-slate-300">Correlation did not establish a cause. Nothing below should be read as a diagnosis.</p>
+      </div>
+    </div>
+    {% else %}
+    <div class="recess rounded-lg p-5 text-sm text-slate-300">No root-cause assessment is available. See Limitations.</div>
+    {% endif %}
+    {% for alt in rc.alternatives %}
+    <div class="recess mt-4 rounded-lg p-5">
+      <div class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1"><span class="text-[13px] font-semibold text-slate-200">Alternative hypothesis</span><span class="font-mono text-[11px] text-slate-500">{{ alt.candidate_id }}</span></div>
+      <div class="prose prose-invert [&>:first-child]:mt-0 [&>:last-child]:mb-0 max-w-[68ch] prose-p:text-[15.5px] prose-p:leading-[1.7] prose-p:text-slate-200">{{ alt.description | md }}</div>
+      {% if alt.uncertainty %}<p class="mt-2 flex items-start gap-2 text-[13px] leading-6 text-slate-400">{{ icon("info", "mt-1 h-3.5 w-3.5 text-slate-500") }}<span><span class="text-slate-300">Uncertainty:</span> {{ alt.uncertainty }}</span></p>{% endif %}
+      <div class="mt-3 flex flex-wrap gap-2">{% for l in alt.evidence_links %}{{ evidence_chip(l) }}{% endfor %}</div>
+    </div>
+    {% endfor %}
+    {% endcall %}
