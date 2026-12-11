@@ -113,7 +113,8 @@ def correlate_with_follow_up(reports, cache, history, inputs, investigations, sa
             print(f"F3: correlating {investigations[0].incident_id} ({history.phase}, {history.snapshot_id}) with Groq")
             lookup = WorkerMemoryLookup(inputs[-1], investigations)
             result = correlate(investigations[0].model_dump(), memory_lookup=lookup, history=history,
-                               additional_investigations=[data.model_dump() for data in investigations[1:]])
+                               additional_investigations=[data.model_dump() for data in investigations[1:]],
+                               transcript=state_dir / f"{prefix}.transcript.json")
             result.report.memory_search = lookup.summary
             publish(decision, result.model_dump_json())
         follow = result.follow_up_request
@@ -264,8 +265,9 @@ def publish_terminal_failure(reports, incident, folder, snapshot, phase, message
 process_incident.on_failure = publish_terminal_failure
 
 
-def record_retry(folder, phase, error):
-    record_activity(folder, phase, active_stage(folder, phase), "retrying", reason=reason_for(error))
+def record_retry(folder, phase, error, retry_at=None):
+    record_activity(folder, phase, active_stage(folder, phase), "retrying", reason=reason_for(error),
+                    retry_at=retry_at)
 
 
 process_incident.on_retry = record_retry

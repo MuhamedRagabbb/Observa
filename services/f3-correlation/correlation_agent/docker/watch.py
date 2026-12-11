@@ -1,5 +1,6 @@
 """Durable jobs pinned to F1 snapshots. One opening and one job per resolved revision."""
 from contextlib import closing
+from datetime import datetime, timezone
 import json
 import math
 from pathlib import Path
@@ -133,6 +134,7 @@ def process_next(db, reports: Path, output: Path, process, on_failure=None) -> b
         failed = not retryable or next_attempt >= MAX_ATTEMPTS
         delay = wait if wait is not None else min(300, 5 * 2 ** min(attempts, 6))
         message = f"{type(exc).__name__}: {exc}"[:1000]
+        retry_at = time.time() + delay
         with db:
             if failed:
                 db.execute("""UPDATE report_jobs SET attempts=?, done=1, claimed_until=0,
@@ -145,11 +147,11 @@ def process_next(db, reports: Path, output: Path, process, on_failure=None) -> b
             else:
                 db.execute("""UPDATE report_jobs SET attempts=?, retry_at=?, claimed_until=0,
                               last_error=? WHERE rowid=?""",
-                           (next_attempt, time.time() + delay, message, key))
+                           (next_attempt, retry_at, message, key))
                 print(f"[{iid}] {phase} report is still pending after attempt {next_attempt}/{MAX_ATTEMPTS}. "
                       f"Last error: {message}. Next retry in {delay}s.")
         if not failed and getattr(process, "on_retry", None) is not None:
-            process.on_retry(output / iid, phase, exc)
+            process.on_retry(output / iid, phase, exc, datetime.fromtimestamp(retry_at, timezone.utc))
         if failed and on_failure is not None:
             try:
                 on_failure(reports, iid, output / iid, snapshot, phase, message, retryable, type(exc).__name__)

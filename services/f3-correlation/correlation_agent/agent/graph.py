@@ -1,9 +1,11 @@
 """Build the F3 agent and run one F2 investigation through it."""
 import json
+import os
+from pathlib import Path
 
 from langchain.agents import create_agent
 from langchain.agents.middleware import ModelCallLimitMiddleware, before_agent, before_model, wrap_model_call
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, messages_from_dict, messages_to_dict
 from openai import APIError
 
 from observa_investigation.contracts import SIGNALS
@@ -38,6 +40,26 @@ def _provider_error_message(exc: APIError) -> str:
     return " ".join(str(message).split())[:600]
 
 
+def _saved_turns(transcript: Path | None, opening: HumanMessage) -> list:
+    """Turns an earlier attempt completed on these same inputs, else only the opening request."""
+    if transcript is None:
+        return [opening]
+    try:
+        saved = messages_from_dict(json.loads(transcript.read_bytes()))
+    except (OSError, ValueError, KeyError, TypeError):
+        return [opening]  # No usable transcript: start the correlation over.
+    if not saved or not isinstance(saved[0], HumanMessage) or saved[0].content != opening.content:
+        return [opening]  # The F2 inputs changed since that attempt.
+    return saved
+
+
+def _save_turns(transcript: Path, messages: list):
+    temporary = transcript.with_name(transcript.name + ".tmp")
+    transcript.parent.mkdir(parents=True, exist_ok=True)
+    temporary.write_text(json.dumps(messages_to_dict(messages), ensure_ascii=False), encoding="utf-8")
+    os.replace(temporary, transcript)
+
+
 @wrap_model_call
 def require_one_tool(request, handler):
     return handler(request.override(tool_choice="required", model_settings={
@@ -51,7 +73,14 @@ def finish_after_valid_decision(state, runtime):
         return {"jump_to": "end"}
 
 
-def build_graph(memory_lookup: MemoryLookup | None = None, *, model=None):
+def build_graph(memory_lookup: MemoryLookup | None = None, *, model=None, transcript: Path | None = None):
+    """With a transcript path, each model call first saves the turns completed so far, and a
+    rerun on the same inputs continues from them instead of resending those turns to Groq."""
+    @before_model
+    def save_turns(state, runtime):
+        if transcript is not None:
+            _save_turns(transcript, state["messages"])
+
     @before_agent
     def prepare(state, runtime):
         report = get_structured_file(state["investigation"])
@@ -109,9 +138,12 @@ def build_graph(memory_lookup: MemoryLookup | None = None, *, model=None):
                 "limitations": [_excerpt(item) for item in dict.fromkeys(
                     f.uncertainty for f in findings if f.uncertainty)],
             })
+        opening = HumanMessage(content=json.dumps(context, ensure_ascii=False, separators=(",", ":")))
+        turns = _saved_turns(transcript, opening)
         return {"investigation": report, "observations": rows,
-                "unresolved_evidence": unresolved, "memory": memory,
-                "messages": [HumanMessage(content=json.dumps(context, ensure_ascii=False, separators=(",", ":")))]}
+                "unresolved_evidence": unresolved, "memory": memory, "messages": turns,
+                # Saved turns already used part of the five-call budget.
+                "run_model_call_count": sum(isinstance(m, AIMessage) for m in turns)}
 
     return create_agent(
         model=model if model is not None else groq_model(),
@@ -119,18 +151,18 @@ def build_graph(memory_lookup: MemoryLookup | None = None, *, model=None):
         system_prompt=SYSTEM_PROMPT,
         state_schema=CorrelationState,
         middleware=[prepare, finish_after_valid_decision, ModelCallLimitMiddleware(run_limit=5),
-                    require_one_tool],
+                    save_turns, require_one_tool],
         name="correlation_agent",
     )
 
 
 def correlate(investigation, memory_lookup: MemoryLookup | None = None, *,
-              history=None, additional_investigations=()) -> CorrelationResult:
+              history=None, additional_investigations=(), transcript=None) -> CorrelationResult:
     try:
         inputs = {"investigation": investigation, "additional_investigations": list(additional_investigations)}
         if history is not None:
             inputs["history"] = history
-        state = build_graph(memory_lookup).invoke(inputs)
+        state = build_graph(memory_lookup, transcript=transcript).invoke(inputs)
     except APIError as exc:
         status = getattr(exc, "status_code", None)
         retryable = status is None or status >= 500 or status in (408, 409, 425, 429)

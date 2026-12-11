@@ -1,9 +1,12 @@
 """Incident-scoped, read-only activity assembled from fixed worker states and F1 snapshots."""
 import json
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 
 from .progress import INCIDENT_ID
+
+STALE_SECONDS = 300
 
 
 LABELS = {
@@ -20,7 +23,8 @@ LABELS = {
     ("f4", "retrying"): "F4 is waiting to retry",
 }
 STAGES = ("f2", "f3", "f4")
-REASONS = {"rate_limit": "Provider rate limit; retry scheduled",
+REASONS = {"daily_quota": "Waiting for provider quota",
+           "rate_limit": "Provider rate limit; retry scheduled",
            "request_too_large": "Provider request too large",
            "authentication": "Provider authentication failed",
            "temporary_error": "Temporary processing error"}
@@ -60,8 +64,22 @@ def _worker_events(path: Path, stage: str, phase: str) -> list[dict]:
             label += f" · {REASONS[row['reason']]}"
         event = _event(row.get("at"), actual_stage.upper(), status, label, phase)
         if event:
+            if status == "retrying" and row.get("reason") in REASONS:
+                event["reason"], event["retry_at"] = row["reason"], _time(row.get("retry_at"))
             events.append(event)
     return events
+
+
+def _quota_wait(latest: dict | None, now: datetime) -> str | None:
+    """A retry scheduled behind a daily provider quota, until five minutes past its scheduled time."""
+    if not latest or latest["status"] != "retrying" or latest.get("reason") != "daily_quota":
+        return None
+    retry_at = latest.get("retry_at")
+    if retry_at is None or (now - retry_at).total_seconds() > STALE_SECONDS:
+        return None
+    minutes = math.ceil((retry_at - now).total_seconds() / 60)
+    return ("Waiting for provider quota (retry in "
+            f"{minutes} min)" if minutes > 0 else "Waiting for provider quota (retrying now)")
 
 
 def activity_for(doc: dict, runs_dir: Path, *, published: bool = False,
@@ -70,7 +88,7 @@ def activity_for(doc: dict, runs_dir: Path, *, published: bool = False,
     incident_id = doc.get("id", "")
     if not INCIDENT_ID.fullmatch(incident_id):
         return {"events": [], "services": [], "summary": "Activity unavailable", "updated": None,
-                "active_alerts": 0, "stale": False}
+                "active_alerts": 0, "stale": False, "quota_wait": None}
     alerts = doc.get("alerts") or {}
     active = sum(a.get("status") == "firing" for a in alerts.values() if isinstance(a, dict)) if isinstance(alerts, dict) else 0
     events = []
@@ -102,6 +120,10 @@ def activity_for(doc: dict, runs_dir: Path, *, published: bool = False,
             events.append(event)
     events.sort(key=lambda e: e["at"])
     latest = events[-1] if events else None
+    now = datetime.now(timezone.utc)
+    quota_wait = None if published else _quota_wait(latest, now)
+    if quota_wait:
+        latest["label"] = f"{latest['label'].split(' · ')[0]} · {quota_wait}"
     doc_updated = _time(doc.get("updated_at"))
     updated = max((t for t in (doc_updated, latest["at"] if latest else None) if t), default=None)
     if published:
@@ -117,8 +139,10 @@ def activity_for(doc: dict, runs_dir: Path, *, published: bool = False,
     for event in events:
         by_stage[event["stage"]] = event
     services = [{"name": stage, "event": by_stage[stage]} for stage in by_stage]
-    # A terminal failure is an answer, not silence: it must not read as "Stalled".
-    stale = bool(updated and not published and not (latest and latest["status"] == "failed")
-                 and (datetime.now(timezone.utc) - updated).total_seconds() > 300)
+    # A terminal failure is an answer, not silence, and a quota wait has a known end:
+    # neither must read as "Stalled".
+    stale = bool(updated and not published and not quota_wait
+                 and not (latest and latest["status"] == "failed")
+                 and (now - updated).total_seconds() > STALE_SECONDS)
     return {"events": list(reversed(events)), "services": services, "summary": summary,
-            "updated": updated, "active_alerts": active, "stale": stale}
+            "updated": updated, "active_alerts": active, "stale": stale, "quota_wait": quota_wait}

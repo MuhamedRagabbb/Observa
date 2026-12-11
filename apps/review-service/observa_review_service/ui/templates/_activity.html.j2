@@ -44,10 +44,12 @@
 
 {#- Live state, shown as a dot and a capsule: Live (emerald, pulsing) while a stage is at work or the incident is still
     open, Complete (sky, steady) once the report is published, Stalled (rose glass) when nothing has moved for five
-    minutes, Failed (rose) after a failed event, Waiting (slate) otherwise. The word always names the state. -#}
+    minutes, Failed (rose) after a failed event, Waiting for quota (slate) while a retry is scheduled behind a daily
+    provider quota, Waiting (slate) otherwise. The word always names the state. -#}
 {% set latest = activity.events[0] if activity.events else none %}
 {% set working = (latest and latest.status in ("running", "retrying")) or (incident is defined and incident.status == "open") %}
 {% if latest and latest.status == "failed" %}{% set live_word, live_tone = "Failed", "failed" %}
+{% elif activity.quota_wait %}{% set live_word, live_tone = "Waiting for quota", "idle" %}
 {% elif activity.stale %}{% set live_word, live_tone = "Stalled", "stale" %}
 {% elif working %}{% set live_word, live_tone = "Live", "live" %}
 {% elif latest and latest.stage == "F7" %}{% set live_word, live_tone = "Complete", "done" %}
@@ -65,6 +67,7 @@
 {% endmacro %}
 
 {% macro activity_body() %}
+{% if activity.quota_wait %}<p class="mb-4 flex items-start gap-2.5 rounded-lg border border-white/[0.06] bg-white/[0.03] px-3 py-2.5 font-inter text-xs leading-5 text-slate-400">{{ icon("clock", "mt-0.5 h-3.5 w-3.5 text-slate-400", "1.75") }}{{ activity.quota_wait }}. The analysis resumes on its own; earlier steps are not repeated.</p>{% endif %}
 {% if activity.stale %}<p class="mb-4 flex items-start gap-2.5 rounded-lg border border-white/[0.06] bg-white/[0.03] px-3 py-2.5 font-inter text-xs leading-5 text-slate-400">{{ icon("clock", "mt-0.5 h-3.5 w-3.5 text-rose-300/80", "1.75") }}No new activity for over 5 minutes. Check the worker status if this continues.</p>{% endif %}
 <ol class="act-feed" aria-label="Recent incident events">
   {% for event in activity.events[:12] %}
