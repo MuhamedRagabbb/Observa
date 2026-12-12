@@ -51,9 +51,9 @@ def test_project_filter_excludes_other_containers(monkeypatch):
         return rows
 
     monkeypatch.setattr(reset, "docker", fake_docker)
-    monkeypatch.setattr(reset, "compose_project", lambda: "observa_2")
+    monkeypatch.setattr(reset, "compose_project", lambda: "observa")
     assert reset.project_containers() == {"review": "review-id", "alerts": "alerts-id"}
-    assert "com.docker.compose.project=observa_2" in unquote(seen[0])
+    assert "com.docker.compose.project=observa" in unquote(seen[0])
 
 
 def test_compose_project_comes_from_own_container_label(monkeypatch):
@@ -82,7 +82,7 @@ def test_unknown_project_service_aborts(monkeypatch):
             {"Id": "alerts-id", "Labels": {"com.docker.compose.service": "alerts"}},
             {"Id": "other-id", "Labels": {"com.docker.compose.service": "other"}}]
     monkeypatch.setattr(reset, "docker", lambda *_args, **_kwargs: rows)
-    monkeypatch.setattr(reset, "compose_project", lambda: "observa_2")
+    monkeypatch.setattr(reset, "compose_project", lambda: "observa")
     with pytest.raises(RuntimeError, match="Unknown OBSERVA services"):
         reset.project_containers()
 
