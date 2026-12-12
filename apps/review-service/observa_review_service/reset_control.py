@@ -1,7 +1,7 @@
 """Local demo reset controller. Never publish this service's port.
 
 The Docker socket is confined to this service. Its API accepts one fixed operation,
-requires the internal service token, and only acts on the `observa` Compose project.
+requires the internal service token, and only acts on its own Compose project.
 """
 from __future__ import annotations
 
@@ -18,7 +18,6 @@ from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, Header, HTTPException
 
-PROJECT = "observa"
 SOCKET = "/var/run/docker.sock"
 DATA_DIRS = (
     "/reset/alert-state", "/reset/review-data", "/reset/postgres-data",
@@ -57,8 +56,20 @@ def docker(method: str, path: str, *, expected=(200, 204, 304)):
         conn.close()
 
 
+def compose_project():
+    """Read this container's Compose project from its Docker label."""
+    container = docker("GET", f"/containers/{quote(socket.gethostname(), safe='')}/json")
+    labels = container.get("Config", {}).get("Labels") or {}
+    if labels.get("com.docker.compose.service") != "reset-control":
+        raise RuntimeError("Cannot identify the reset-control container")
+    project = labels.get("com.docker.compose.project")
+    if not project:
+        raise RuntimeError("Reset-control container has no Compose project label")
+    return project
+
+
 def project_containers():
-    filters = json.dumps({"label": [f"com.docker.compose.project={PROJECT}"]})
+    filters = json.dumps({"label": [f"com.docker.compose.project={compose_project()}"]})
     rows = docker("GET", "/containers/json?" + urlencode({"all": "1", "filters": filters}))
     result = {}
     unexpected = set()

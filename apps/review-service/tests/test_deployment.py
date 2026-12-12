@@ -107,8 +107,8 @@ def test_compose_migrates_before_serving(compose):
 def test_readme_covers_running_tokens_worker_and_tests():
     readme = (SERVICE / "README.md").read_text(encoding="utf-8")
     for must in ("docker compose -f apps/review-service/compose.yaml up", "python -m observa_review_service.seed",
-                 "python -m observa_review_service.worker --loop", "reviewers.json", "hashlib.sha256",
-                 "--rootdir", ".env.example", "INTERPRETER=groq", "http://127.0.0.1:8095/ui"):
+                 "-m observa_review_service.worker --loop", "reviewers.json", "hashlib.sha256",
+                 "--rootdir", "setup-local.ps1", "INTERPRETER=groq", "http://127.0.0.1:8095/ui"):
         assert must in readme, must
 
 
@@ -382,7 +382,7 @@ def test_review_image_carries_the_stdlib_only_f5_package():
 def test_readme_documents_the_integrated_run():
     readme = (SERVICE / "README.md").read_text(encoding="utf-8")
     for must in ("Integrated run (root compose)", "docker compose -f apps/review-service/compose.yaml down",
-                 "svc-f5-memory", "F5_VIEWER_TOKEN", "SERVICE_TOKEN", "WARNING", "dummy-app",
+                 "svc-f5-memory", "F5_VIEWER_TOKEN", "setup-local.ps1", "WARNING", "dummy-app",
                  "networks.telemetry conflicts", "chown -R 10001", "jiter", "smoke test",
-                 "docker compose up --build -d review review-worker review-reinvestigate review-ingest"):
+                 "docker compose up --build -d review review-worker review-reinvestigate review-ingest reset-control"):
         assert must in readme, must

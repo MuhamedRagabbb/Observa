@@ -65,8 +65,8 @@ When saved rows do not answer a follow-up question, the Docker worker can query 
 
 From the repository root, install the dependencies and use a saved F2 result as input. Set `GROQ_API_KEY` in the environment or in `services/f3-correlation/correlation_agent/.env`. F3 sends the findings and any supplied historical notes to Groq's `openai/gpt-oss-120b` model.
 
-```sh
-.\scripts\dev-install.ps1   # once: installs every OBSERVA package (editable), no PYTHONPATH needed
+```powershell
+powershell -ep Bypass -File .\scripts\dev-install.ps1   # once: installs OBSERVA packages
 python -m correlation_agent services/f2-investigation/fixtures/investigation_result_completed.json --report-out correlation-report.json
 python -m correlation_agent --from-report correlation-report.json --report-out correlation-report.md
 ```
@@ -78,6 +78,6 @@ The first invocation prints the full result and saves its report as JSON. The se
 From the repository root, install the packages once and run the F3 tests:
 
 ```powershell
-.\scripts\dev-install.ps1   # once: installs every OBSERVA package (editable), no PYTHONPATH needed
+powershell -ep Bypass -File .\scripts\dev-install.ps1   # once: installs OBSERVA packages
 python -m unittest discover -s services/f3-correlation/correlation_agent/tests -v
 ```

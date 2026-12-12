@@ -32,7 +32,7 @@ Invoke-Pip install --no-deps @editable
 
 Write-Host "== pass 2: third-party dependencies"
 Invoke-Pip install -r apps/review-service/requirements.lock
-Invoke-Pip install "langchain>=1.5,<2" "langchain-openai>=1.1,<2"
+Invoke-Pip install "langchain==1.5.3" "langchain-openai>=1.1,<2"
 
 Write-Host "== check"
 Invoke-Pip check

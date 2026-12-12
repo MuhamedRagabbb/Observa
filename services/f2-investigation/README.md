@@ -4,14 +4,14 @@ F2 investigates one F1 incident and returns findings for logs, metrics and trace
 
 ## Run automatically
 
-Follow the [repository quickstart](../../README.md) to start the application and F1. Put `GROQ_API_KEY` in both local files, `services/f2-investigation/.env` for F2 and `services/f3-correlation/correlation_agent/.env` for F3. From the **repository root**, start the shared worker and follow its output.
+Follow the [repository quickstart](../../README.md) to start the application and F1. Put a `GROQ_API_KEY` in each local file: `services/f2-investigation/.env` for F2 and `services/f3-correlation/correlation_agent/.env` for F3. The keys can be different. From the **repository root**, start the shared worker and follow its output.
 
 ```sh
 docker compose up --build -d investigate
 docker compose logs -f --tail 20 investigate
 ```
 
-After a report is published, open `services/f3-correlation/correlation_agent/runs/<incident-id>/investigation.json`. The fields `logs_output`, `metrics_output` and `traces_output` are the three agents' results. For a final report with a distinct peak-impact snapshot, the worker also writes `investigation.impact.json`. While F3 is pending, the worker keeps completed F2 analyses in the incident’s `.f2-cache/` directory. Targeted answers appear under the relevant signal's `answers`. [Example investigation](fixtures/investigation_result_completed.json)
+After a report is published, open `services/f3-correlation/correlation_agent/runs/<incident-id>/f2/investigation.json`. The fields `logs_output`, `metrics_output` and `traces_output` are the three agents' results. For a final report with a distinct peak-impact snapshot, the worker also writes `f2/investigation.impact.json`. While F3 is pending, the worker keeps completed F2 analyses in the incident’s `f2/.cache/` directory. Targeted answers appear under the relevant signal's `answers`. [Example investigation](fixtures/investigation_result_completed.json)
 
 ## Run F2 on a saved incident
 

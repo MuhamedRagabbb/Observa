@@ -26,7 +26,7 @@ F4 **never** assembles final incident reports (`create_final_detailed_report` be
 ## Run from Python
 
 ```powershell
-.\scripts\dev-install.ps1   # once: installs every OBSERVA package (editable), no PYTHONPATH needed
+powershell -ep Bypass -File .\scripts\dev-install.ps1   # once: installs OBSERVA packages
 python -m recommendation_agent services/f3-correlation/correlation_agent/runs/<incident-id>/f3/output.json --no-llm
 ```
 
@@ -42,7 +42,7 @@ python -m recommendation_agent services/f3-correlation/correlation_agent/runs/<i
 ## Run tests
 
 ```powershell
-.\scripts\dev-install.ps1   # once: installs every OBSERVA package (editable), no PYTHONPATH needed
+powershell -ep Bypass -File .\scripts\dev-install.ps1   # once: installs OBSERVA packages
 python -m unittest discover -s services/f4-recommendations/recommendation_agent/tests -t services/f4-recommendations -v
 ```
 

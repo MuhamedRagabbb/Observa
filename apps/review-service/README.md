@@ -16,32 +16,26 @@ The root integrated Compose stack uses real F2-F5 services. The standalone revie
 
 F6 is optional. Without it (`pip install -e ./apps/review-service` instead of `[f6]`), the reports are read-only and every version shows as pending review.
 
-## Reviewer token helper on Windows
+## Local credentials on Windows
 
-From the repository root, run `powershell -ep Bypass -File .\scripts\create-reviewer-token.ps1` in a PowerShell terminal. The temporary `Bypass` setting allows the script to run when direct `.ps1` execution is blocked; it does not change the system policy. One command prints the reviewer sign-in token. On a fresh clone it creates the reviewer entry in `reviewers.json` and saves the plain token in `.env.local-reviewer`. On a configured machine it shows a matching locally saved token without changing the reviewer identity. It does not read or write Groq API keys, internal service tokens, or session settings.
+For the integrated or standalone local demo, run `powershell -ep Bypass -File .\scripts\setup-local.ps1` once from the repository root. It creates the reviewer sign-in token and the internal review credentials, and keeps existing values on later runs. On a fresh clone the reviewer token is printed and saved in `apps/review-service/.env.local-reviewer`. The script does not read or change Groq keys; see the [root quick start](../../README.md#quick-start-windows-powershell) for each feature's key location.
 
-Configure the separate internal service and F5 viewer credentials using the steps below. To start the integrated stack, run `docker compose up --build -d` from the repository root. The root README gives the short walkthrough.
+The separate `create-reviewer-token.ps1` helper creates only the human reviewer token. Use it only when that is specifically all you need.
 
 ## Run with Docker
 
 Run these commands from the repository root. Docker Desktop must be running.
 
-1. Create the local `.env` file. For `reviewers.json`, use the reviewer-token helper above on a fresh Windows clone, or copy the example and configure it manually. Do not copy the example over a file created by the helper. Both files are git-ignored.
+1. Run `powershell -ep Bypass -File .\scripts\setup-local.ps1` once from the repository root. It creates the local `.env` and `reviewers.json` files; both are ignored by Git.
 
-   ```sh
-   cp apps/review-service/.env.example apps/review-service/.env
-   ```
-
-2. If you did not use the helper, pick a reviewer token and store only its hash in `apps/review-service/reviewers.json` (see [Reviewer tokens](#reviewer-tokens)). Set `SESSION_SECRET` in `apps/review-service/.env`. Set `SERVICE_TOKEN_SHA256` too if F7 or F2 will call `/internal/v1/*`.
-
-3. Start the UI and the worker, then load the demo reports:
+2. Start the UI and the worker, then load the demo reports:
 
    ```sh
    docker compose -f apps/review-service/compose.yaml up --build -d
    docker compose -f apps/review-service/compose.yaml exec review python -m observa_review_service.seed --database-url sqlite:////data/review.sqlite3 --bundles payments_v1 db_exhaustion bad_deployment
    ```
 
-4. Open http://127.0.0.1:8095/ui and sign in with your reviewer token.
+3. Open http://127.0.0.1:8095/ui and sign in with your reviewer token.
 
 The UI listens on 127.0.0.1:8095 only. The compose project is called `observa-review`, and the database and the F5 records live in its `review-data` volume. Stop it with `docker compose -f apps/review-service/compose.yaml down`. Add `-v` only if you want to delete the reviews.
 
@@ -59,10 +53,9 @@ The UI listens on 127.0.0.1:8095 only. The compose project is called `observa-re
 
 Prerequisites:
 
-1. `apps/review-service/.env` (from `.env.example`) with `SESSION_SECRET`, `SERVICE_TOKEN_SHA256` and the plain service token in `SERVICE_TOKEN`. Set `MEMORY_SINK=f5` there as well if you also run the worker outside Docker; compose sets it for `review-worker` itself.
-2. `apps/review-service/reviewers.json` with the reviewer entries and a viewer-only entry for `svc-f5-memory` (see [F5 memory adapter](#f5-memory-adapter-read-only-service-identity)). Put that entry's plain token in `F5_VIEWER_TOKEN` in `apps/review-service/.env`.
-3. `services/f2-investigation/.env` (Groq key, the same file `investigate` uses) and `services/f3-correlation/correlation_agent/.env`.
-4. The agents base image `observa-agents:local`, which the root compose builds for `investigate`.
+1. Run `powershell -ep Bypass -File .\scripts\setup-local.ps1` once from the repository root. It creates `apps/review-service/.env` and the reviewer and F5 viewer identities in `reviewers.json`. `SESSION_SECRET` is generated for stable browser sessions. If you run the worker outside Docker with real F5, set `MEMORY_SINK=f5`; Compose already sets this for `review-worker`.
+2. Put your Groq keys in `services/f2-investigation/.env` and `services/f3-correlation/correlation_agent/.env`. They can be different. For a separate F4 key, add `services/f4-recommendations/recommendation_agent/.env`; otherwise F4 uses F2's key. The [root quick start](../../README.md#quick-start-windows-powershell) lists every key location.
+3. The agents base image `observa-agents:local`, which the root Compose project builds for `investigate`.
 
 The standalone demo uses port 8095 as well. Stop it first, without `-v`, so its data survives:
 
@@ -93,19 +86,17 @@ Testing the integrated run:
 
 ## Run without Docker
 
-Use Python 3.12. Run these from the repository root.
+Use Python 3.12 and run the setup script above first. Run these commands from the repository root in PowerShell:
 
-```sh
+```powershell
 python -m venv .venv-review
-.venv-review/Scripts/python -m pip install -r apps/review-service/requirements.lock      # bin/python on Linux/macOS
-.venv-review/Scripts/python -m pip install --no-deps -e ./services/f2-investigation -e ./libs/f7-reports -e ./libs/f6-hitl -e "./apps/review-service[test,f6]"
+powershell -ep Bypass -File .\scripts\dev-install.ps1 -Python .\.venv-review\Scripts\python.exe
 cd apps/review-service
-../.venv-review/Scripts/python -m observa_review_service.seed --bundles payments_v1 db_exhaustion bad_deployment
-../.venv-review/Scripts/uvicorn observa_review_service.app:create_app --factory --host 127.0.0.1 --port 8095
-../.venv-review/Scripts/python -m observa_review_service.worker --loop      # in a second terminal
+..\..\.venv-review\Scripts\python.exe -m observa_review_service.seed --bundles payments_v1 db_exhaustion bad_deployment
+..\..\.venv-review\Scripts\uvicorn.exe observa_review_service.app:create_app --factory --host 127.0.0.1 --port 8095
 ```
 
-Use `python -m observa_review_service.worker --once` to deliver everything that is due and exit.
+Run `..\..\.venv-review\Scripts\python.exe -m observa_review_service.worker --loop` in a second terminal from `apps/review-service`. Use `--once` instead of `--loop` to deliver due events and exit.
 
 ## Reviewer tokens
 
